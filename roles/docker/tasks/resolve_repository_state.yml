@@ -1,0 +1,9 @@
+---
+- name: Resolve Docker repository package-install boundary
+  ansible.builtin.set_fact:
+    _docker_repository_setup_deferred: >-
+      {{
+        ansible_check_mode
+        and not docker_repository_source.stat.exists
+      }}
+  changed_when: false

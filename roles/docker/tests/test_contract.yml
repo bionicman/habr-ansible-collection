@@ -1,0 +1,90 @@
+---
+- name: Test Docker role contract
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_facts:
+      distribution: Ubuntu
+      distribution_release: noble
+      architecture: x86_64
+  tasks:
+    - name: Validate default Docker contract
+      ansible.builtin.include_role:
+        name: docker
+        tasks_from: validate
+
+    - name: Load Docker defaults
+      ansible.builtin.include_vars:
+        file: ../defaults/main.yml
+
+    - name: Verify Docker defaults
+      ansible.builtin.assert:
+        that:
+          - docker_version == ''
+          - docker_daemon_config is none
+          - docker_users == []
+          - docker_smoke_test_enabled
+          - docker_smoke_test_on_install_only
+          - not docker_remove_conflicting_packages
+        quiet: true
+
+    - name: Validate pinned Docker version contract
+      ansible.builtin.include_role:
+        name: docker
+        tasks_from: validate
+      vars:
+        docker_version: "5:29.8.0-1~ubuntu.24.04~noble"
+
+    - name: Validate explicit empty Docker daemon configuration
+      ansible.builtin.include_role:
+        name: docker
+        tasks_from: validate
+      vars:
+        docker_daemon_config: {}
+
+    - name: Initialize invalid Docker daemon configuration result
+      ansible.builtin.set_fact:
+        docker_invalid_daemon_config_rejected: false
+
+    - name: Reject invalid Docker daemon configuration
+      block:
+        - name: Validate invalid Docker daemon configuration
+          ansible.builtin.include_role:
+            name: docker
+            tasks_from: validate
+          vars:
+            docker_daemon_config: invalid
+      rescue:
+        - name: Record invalid Docker daemon configuration rejection
+          ansible.builtin.set_fact:
+            docker_invalid_daemon_config_rejected: true
+
+    - name: Verify invalid Docker daemon configuration rejection
+      ansible.builtin.assert:
+        that:
+          - docker_invalid_daemon_config_rejected
+        quiet: true
+
+    - name: Initialize unsupported architecture result
+      ansible.builtin.set_fact:
+        docker_unsupported_architecture_rejected: false
+
+    - name: Reject unsupported Docker architecture
+      block:
+        - name: Validate unsupported Docker architecture
+          ansible.builtin.include_role:
+            name: docker
+            tasks_from: validate
+          vars:
+            docker_repository_arch: ""
+      rescue:
+        - name: Record unsupported architecture rejection
+          ansible.builtin.set_fact:
+            docker_unsupported_architecture_rejected: true
+
+    - name: Verify unsupported architecture rejection
+      ansible.builtin.assert:
+        that:
+          - docker_unsupported_architecture_rejected
+        quiet: true
