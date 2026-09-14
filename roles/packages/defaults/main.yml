@@ -3,4 +3,5 @@ packages_custom_repos: []
 packages_install_common: []
 packages_install_extra: []
 packages_install_urls: []
+packages_install_url_cache_dir: /var/cache/ansible/packages
 packages_remove_list: []

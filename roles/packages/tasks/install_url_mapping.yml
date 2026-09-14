@@ -1,0 +1,12 @@
+---
+- name: Download verified direct package artifact
+  ansible.builtin.include_tasks: download_url.yml
+
+- name: Install verified cached direct package artifact
+  ansible.builtin.apt:
+    deb: "{{ _packages_install_url_path }}"
+    state: present
+  when:
+    - _packages_install_url_cached.stat.exists
+    - _packages_install_url_cached.stat.checksum |
+      default('') == _packages_install_url_checksum | regex_replace('^sha256:', '')

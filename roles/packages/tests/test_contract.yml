@@ -1,0 +1,109 @@
+---
+- name: Test packages direct package contract
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Verify default role invocation remains a no-op
+      ansible.builtin.include_role:
+        name: packages
+
+    - name: Accept legacy string input
+      ansible.builtin.include_role:
+        name: packages
+        tasks_from: validate
+      vars:
+        packages_install_urls:
+          - https://downloads.example.org/component.deb
+
+    - name: Accept structured input
+      ansible.builtin.include_role:
+        name: packages
+        tasks_from: validate
+      vars:
+        packages_install_urls:
+          - url: https://downloads.example.org/component_1.2.3_amd64.deb
+            checksum: sha256:0000000000000000000000000000000000000000000000000000000000000000
+            filename: component_1.2.3_amd64.deb
+
+    - name: Accept mixed input in declared order
+      ansible.builtin.include_role:
+        name: packages
+        tasks_from: validate
+      vars:
+        packages_install_urls:
+          - https://downloads.example.org/legacy.deb
+          - url: https://cdn.example.org/component.deb
+            checksum: sha256:1111111111111111111111111111111111111111111111111111111111111111
+            filename: component_2.0.0_amd64.deb
+          - /tmp/local-package.deb
+
+    - name: Initialize invalid mapping result
+      ansible.builtin.set_fact:
+        packages_invalid_mapping_rejected: false
+
+    - name: Reject invalid structured mapping
+      block:
+        - name: Validate structured mapping with an unknown field
+          ansible.builtin.include_role:
+            name: packages
+            tasks_from: validate
+          vars:
+            packages_install_urls:
+              - url: https://downloads.example.org/component.deb
+                checksum: sha256:2222222222222222222222222222222222222222222222222222222222222222
+                destination: component.deb
+      rescue:
+        - name: Record invalid mapping rejection
+          ansible.builtin.set_fact:
+            packages_invalid_mapping_rejected: true
+
+    - name: Verify invalid mapping rejection
+      ansible.builtin.assert:
+        that:
+          - packages_invalid_mapping_rejected
+        quiet: true
+
+    - name: Initialize missing checksum result
+      ansible.builtin.set_fact:
+        packages_missing_checksum_rejected: false
+
+    - name: Reject structured mapping without checksum
+      block:
+        - name: Validate structured mapping without checksum
+          ansible.builtin.include_role:
+            name: packages
+            tasks_from: validate
+          vars:
+            packages_install_urls:
+              - url: https://downloads.example.org/component.deb
+                filename: component.deb
+      rescue:
+        - name: Record missing checksum rejection
+          ansible.builtin.set_fact:
+            packages_missing_checksum_rejected: true
+
+    - name: Verify missing checksum rejection
+      ansible.builtin.assert:
+        that:
+          - packages_missing_checksum_rejected
+        quiet: true
+
+    - name: Load direct package implementation
+      ansible.builtin.set_fact:
+        packages_main_tasks: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/main.yaml') | from_yaml }}
+        packages_dispatch_tasks: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/install_url.yml') | from_yaml }}
+        packages_mapping_tasks: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/install_url_mapping.yml') | from_yaml }}
+
+    - name: Verify compatibility and ordered dispatch implementation
+      ansible.builtin.assert:
+        that:
+          - packages_main_tasks[4].loop_control.loop_var == 'packages_install_url_entry'
+          - "'ansible.builtin.apt' in packages_dispatch_tasks[0]"
+          - packages_dispatch_tasks[0].when == 'packages_install_url_entry is string'
+          - "'ansible.builtin.include_tasks' in packages_dispatch_tasks[1]"
+          - "'ansible.builtin.apt' in packages_mapping_tasks[1]"
+        quiet: true

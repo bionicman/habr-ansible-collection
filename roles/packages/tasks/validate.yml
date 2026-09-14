@@ -1,0 +1,72 @@
+---
+- name: Validate direct package installation list
+  ansible.builtin.assert:
+    that:
+      - packages_install_urls is sequence
+      - packages_install_urls is not string
+      - packages_install_url_cache_dir is string
+      - packages_install_url_cache_dir is match('^/.+')
+    fail_msg: >-
+      packages_install_urls must be a list and
+      packages_install_url_cache_dir must be an absolute path.
+
+- name: Validate direct package entry types
+  ansible.builtin.assert:
+    that:
+      - packages_install_url_entry is string or packages_install_url_entry is mapping
+    fail_msg: >-
+      Each packages_install_urls entry must be a non-empty string or a mapping.
+  loop: "{{ packages_install_urls }}"
+  loop_control:
+    loop_var: packages_install_url_entry
+    label: "{{ packages_install_url_entry | type_debug }}"
+
+- name: Validate legacy direct package entries
+  ansible.builtin.assert:
+    that:
+      - packages_install_url_entry | length > 0
+    fail_msg: String entries in packages_install_urls must not be empty.
+  loop: "{{ packages_install_urls }}"
+  loop_control:
+    loop_var: packages_install_url_entry
+    label: "legacy string entry"
+  when: packages_install_url_entry is string
+
+- name: Validate structured direct package entry fields
+  ansible.builtin.assert:
+    that:
+      - packages_install_url_entry.keys() | difference(['url', 'checksum', 'filename']) | length == 0
+      - "'url' in packages_install_url_entry"
+      - "'checksum' in packages_install_url_entry"
+    fail_msg: >-
+      Structured packages_install_urls entries require url and checksum; filename
+      is optional and no other fields are accepted.
+  loop: "{{ packages_install_urls }}"
+  loop_control:
+    loop_var: packages_install_url_entry
+    label: "structured entry"
+  when: packages_install_url_entry is mapping
+
+- name: Validate structured direct package entry values
+  ansible.builtin.assert:
+    that:
+      - packages_install_url_entry.url is string
+      - packages_install_url_entry.url is match('^[A-Za-z][A-Za-z0-9+.-]*://.+')
+      - packages_install_url_entry.checksum is string
+      - packages_install_url_entry.checksum is match('^sha256:[0-9a-f]{64}$')
+      - packages_install_url_entry.filename is not defined or packages_install_url_entry.filename is string
+      - _packages_install_url_filename is match('^[A-Za-z0-9][A-Za-z0-9._+-]*[.]deb$')
+    fail_msg: >-
+      Structured packages_install_urls entries require a URL, a lowercase
+      sha256 checksum, and an optional basename ending in .deb.
+  vars:
+    _packages_install_url_filename: >-
+      {{ packages_install_url_entry.filename |
+         default(packages_install_url_entry.url |
+                 regex_replace('[?#].*$', '') | basename) }}
+  loop: "{{ packages_install_urls }}"
+  loop_control:
+    loop_var: packages_install_url_entry
+    label: >-
+      {{ packages_install_url_entry.url | default('non-structured entry') }}
+  when: packages_install_url_entry is mapping

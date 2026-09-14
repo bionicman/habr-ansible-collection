@@ -1,4 +1,19 @@
 ---
+- name: Validate direct package installation contract
+  ansible.builtin.include_tasks:
+    file: validate.yml
+    apply:
+      tags:
+        - packages
+        - apt
+        - deb
+        - dpkg
+  tags:
+    - packages
+    - apt
+    - deb
+    - dpkg
+
 - name: "Configure custom APT repositories via helper role"
   ansible.builtin.include_role:
     name: habr.linuxhost.apt_repo
@@ -42,11 +57,22 @@
     - deb
     - dpkg
 
-- name: Install packages from direct URLs or local deb files
-  ansible.builtin.apt:
-    deb: "{{ item }}"
-    state: present
+- name: Install packages from direct URLs or local deb files in declared order
+  ansible.builtin.include_tasks:
+    file: install_url.yml
+    apply:
+      tags:
+        - packages
+        - apt
+        - deb
+        - dpkg
   loop: "{{ packages_install_urls }}"
+  loop_control:
+    loop_var: packages_install_url_entry
+    label: >-
+      {{ packages_install_url_entry if packages_install_url_entry is string
+         else packages_install_url_entry.filename |
+              default(packages_install_url_entry.url | default('invalid mapping')) }}
   when: packages_install_urls | length > 0
   tags:
     - packages
