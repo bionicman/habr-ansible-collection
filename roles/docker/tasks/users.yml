@@ -1,0 +1,11 @@
+---
+- name: Add users to Docker group
+  ansible.builtin.user:
+    name: "{{ docker_user }}"
+    groups:
+      - docker
+    append: true
+  loop: "{{ docker_users }}"
+  loop_control:
+    loop_var: docker_user
+    label: "{{ docker_user }}"

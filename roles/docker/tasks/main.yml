@@ -1,0 +1,90 @@
+---
+- name: Validate Docker role configuration
+  ansible.builtin.include_tasks:
+    file: validate.yml
+    apply:
+      tags:
+        - docker
+  tags:
+    - docker
+
+- name: Configure Docker package source
+  ansible.builtin.include_tasks:
+    file: repository.yml
+    apply:
+      tags:
+        - docker
+        - docker_repository
+        - apt
+  tags:
+    - docker
+    - docker_repository
+    - apt
+
+- name: Install Docker packages
+  ansible.builtin.include_tasks:
+    file: packages.yml
+    apply:
+      tags:
+        - docker
+        - docker_packages
+        - apt
+  tags:
+    - docker
+    - docker_packages
+    - apt
+
+- name: Manage Docker daemon configuration
+  ansible.builtin.include_tasks:
+    file: config.yml
+    apply:
+      tags:
+        - docker
+        - docker_config
+  when: docker_daemon_config is not none
+  tags:
+    - docker
+    - docker_config
+
+- name: Ensure Docker service is enabled and started
+  ansible.builtin.service:
+    name: docker
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+  tags:
+    - docker
+    - docker_service
+    - systemd
+
+- name: Apply Docker configuration handlers
+  ansible.builtin.meta: flush_handlers
+  tags:
+    - docker
+    - docker_config
+    - docker_service
+    - systemd
+
+- name: Manage Docker group membership
+  ansible.builtin.include_tasks:
+    file: users.yml
+    apply:
+      tags:
+        - docker
+        - docker_users
+  when: docker_users | length > 0
+  tags:
+    - docker
+    - docker_users
+
+- name: Verify Docker installation
+  ansible.builtin.include_tasks:
+    file: verify.yml
+    apply:
+      tags:
+        - docker
+        - docker_verify
+  when: not ansible_check_mode
+  tags:
+    - docker
+    - docker_verify

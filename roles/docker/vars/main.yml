@@ -1,0 +1,34 @@
+---
+_docker_supported_releases:
+  - noble
+
+_docker_architecture_map:
+  x86_64: amd64
+  amd64: amd64
+  aarch64: arm64
+  arm64: arm64
+
+_docker_prerequisite_packages:
+  - ca-certificates
+  - python3-debian
+
+_docker_conflicting_packages:
+  - docker.io
+  - docker-compose
+  - docker-compose-v2
+  - docker-doc
+  - docker-buildx
+  - podman-docker
+  - containerd
+  - runc
+
+_docker_packages:
+  - >-
+    {{ 'docker-ce=' ~ docker_version
+       if docker_version | length > 0 else 'docker-ce' }}
+  - >-
+    {{ 'docker-ce-cli=' ~ docker_version
+       if docker_version | length > 0 else 'docker-ce-cli' }}
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin

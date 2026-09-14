@@ -1,0 +1,78 @@
+---
+- name: Install Docker repository prerequisites
+  ansible.builtin.apt:
+    name: "{{ _docker_prerequisite_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: "{{ docker_apt_cache_valid_time }}"
+
+- name: Gather installed package facts
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Inspect managed Docker repository source
+  ansible.builtin.stat:
+    path: "/etc/apt/sources.list.d/{{ docker_repository_name }}.sources"
+  register: docker_repository_source
+
+- name: Resolve Docker repository check-mode state
+  ansible.builtin.include_tasks: resolve_repository_state.yml
+
+- name: Reject installed conflicting Docker packages
+  ansible.builtin.assert:
+    that:
+      - >-
+        _docker_conflicting_packages
+        | intersect(ansible_facts.packages.keys() | list)
+        | length == 0
+    fail_msg: >-
+      Conflicting packages are installed: {{ _docker_conflicting_packages
+      | intersect(ansible_facts.packages.keys() | list) | join(', ') }}.
+      Remove them explicitly, or set docker_remove_conflicting_packages=true
+      after reviewing the impact.
+  when: not docker_remove_conflicting_packages | bool
+
+- name: Remove explicitly approved conflicting Docker packages
+  ansible.builtin.apt:
+    name: >-
+      {{ _docker_conflicting_packages
+         | intersect(ansible_facts.packages.keys() | list) }}
+    state: absent
+  when:
+    - docker_remove_conflicting_packages | bool
+    - >-
+      _docker_conflicting_packages
+      | intersect(ansible_facts.packages.keys() | list)
+      | length > 0
+
+- name: Configure official Docker APT repository
+  ansible.builtin.include_role:
+    name: habr.linuxhost.apt_repo
+    apply:
+      tags:
+        - docker
+        - docker_repository
+        - apt
+  vars:
+    apt_repo_config:
+      name: "{{ docker_repository_name }}"
+      url: "{{ docker_repository_url }}"
+      suite: "{{ ansible_facts['distribution_release'] }}"
+      components: "{{ docker_repository_components }}"
+      arch: "{{ docker_repository_arch }}"
+      key_url: "{{ docker_repository_key_url }}"
+      state: present
+  when:
+    - not _docker_repository_setup_deferred | bool
+
+- name: Report pending Docker repository in check mode
+  ansible.builtin.debug:
+    msg: >-
+      The Docker Deb822 repository will be configured after the
+      python3-debian prerequisite is installed.
+  changed_when: true
+  when:
+    - _docker_repository_setup_deferred | bool
+
+- name: Apply Docker repository cache update
+  ansible.builtin.meta: flush_handlers

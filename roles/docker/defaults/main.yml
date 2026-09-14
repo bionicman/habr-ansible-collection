@@ -1,0 +1,26 @@
+---
+# Empty selects the current stable candidate from Docker's APT repository.
+# A non-empty value pins docker-ce and docker-ce-cli to the exact APT version.
+docker_version: ""
+
+docker_repository_name: docker
+docker_repository_url: https://download.docker.com/linux/ubuntu
+docker_repository_key_url: https://download.docker.com/linux/ubuntu/gpg
+docker_repository_components:
+  - stable
+docker_repository_arch: >-
+  {{ _docker_architecture_map[ansible_facts['architecture']] | default('') }}
+docker_apt_cache_valid_time: 3600
+
+# Conflicting distribution packages are never removed without explicit opt-in.
+docker_remove_conflicting_packages: false
+
+docker_daemon_config_path: /etc/docker/daemon.json
+# null leaves any existing daemon.json untouched. A mapping enables full ownership.
+docker_daemon_config: null
+
+docker_users: []
+
+docker_smoke_test_enabled: true
+docker_smoke_test_on_install_only: true
+docker_smoke_test_image: hello-world:latest

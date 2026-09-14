@@ -1,0 +1,15 @@
+---
+- name: Install Docker Engine packages
+  ansible.builtin.apt:
+    name: "{{ _docker_packages }}"
+    state: present
+  register: docker_package_install
+  when: not _docker_repository_setup_deferred | default(false) | bool
+
+- name: Report deferred Docker package check
+  ansible.builtin.debug:
+    msg: >-
+      Docker package installation cannot be predicted until the Docker APT
+      repository is configured; rerun without check mode to converge the host.
+  changed_when: false
+  when: _docker_repository_setup_deferred | default(false) | bool
