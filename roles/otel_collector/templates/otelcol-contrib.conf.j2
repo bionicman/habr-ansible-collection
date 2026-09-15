@@ -1,0 +1,5 @@
+# Ansible managed: OpenTelemetry Collector Contrib environment
+OTELCOL_OPTIONS="--config={{ _otel_collector_config_path }}"
+{% for _otel_collector_environment_name, _otel_collector_environment_value in otel_collector_environment.items() %}
+{{ _otel_collector_environment_name }}="{{ _otel_collector_environment_value | replace('\\', '\\\\') | replace('"', '\\"') }}"
+{% endfor %}

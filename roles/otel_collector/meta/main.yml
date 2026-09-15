@@ -1,0 +1,14 @@
+---
+galaxy_info:
+  role_name: otel_collector
+  author: Habr Team <servers@habr.team>
+  description: Install and manage OpenTelemetry Collector Contrib on Ubuntu
+  company: Habr
+  issue_tracker_url: https://github.com/habralab/habr-ansible-collection/issues
+  license: MIT
+  min_ansible_version: "2.16.0"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+dependencies: []

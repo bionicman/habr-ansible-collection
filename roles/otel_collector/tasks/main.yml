@@ -1,0 +1,131 @@
+---
+- name: Validate OpenTelemetry Collector role configuration
+  ansible.builtin.include_tasks:
+    file: validate.yml
+    apply:
+      tags:
+        - otel_collector
+        - otel_collector_packages
+        - otel_collector_config
+        - otel_collector_service
+  tags:
+    - otel_collector
+    - otel_collector_packages
+    - otel_collector_config
+    - otel_collector_service
+
+- name: Install OpenTelemetry Collector package
+  ansible.builtin.include_tasks:
+    file: package.yml
+    apply:
+      tags:
+        - otel_collector
+        - otel_collector_packages
+        - packages
+        - apt
+        - deb
+  tags:
+    - otel_collector
+    - otel_collector_packages
+    - packages
+    - apt
+    - deb
+
+- name: Inspect OpenTelemetry Collector binary
+  ansible.builtin.stat:
+    path: "{{ _otel_collector_binary_path }}"
+  register: _otel_collector_binary
+  check_mode: false
+  tags:
+    - otel_collector
+    - otel_collector_packages
+    - otel_collector_config
+    - otel_collector_service
+
+- name: Require OpenTelemetry Collector binary after package installation
+  ansible.builtin.assert:
+    that:
+      - _otel_collector_binary.stat.exists
+      - _otel_collector_binary.stat.executable
+    fail_msg: >-
+      The official package did not provide an executable at
+      {{ _otel_collector_binary_path }}.
+  when: not ansible_check_mode
+  tags:
+    - otel_collector
+    - otel_collector_packages
+
+- name: Verify installed OpenTelemetry Collector version
+  ansible.builtin.command:
+    argv:
+      - "{{ _otel_collector_binary_path }}"
+      - --version
+  register: _otel_collector_version_result
+  changed_when: false
+  failed_when: >-
+    _otel_collector_version_result.rc != 0
+    or otel_collector_version not in
+       (_otel_collector_version_result.stdout ~ _otel_collector_version_result.stderr)
+  when:
+    - _otel_collector_binary.stat.exists
+    - not ansible_check_mode
+  tags:
+    - otel_collector
+    - otel_collector_packages
+
+- name: Create OpenTelemetry Collector state directories
+  ansible.builtin.include_tasks:
+    file: state_directories.yml
+    apply:
+      tags:
+        - otel_collector
+        - otel_collector_config
+  when: _otel_collector_binary.stat.exists
+  tags:
+    - otel_collector
+    - otel_collector_config
+
+- name: Manage OpenTelemetry Collector configuration
+  ansible.builtin.include_tasks:
+    file: config.yml
+    apply:
+      tags:
+        - otel_collector
+        - otel_collector_config
+  when: _otel_collector_binary.stat.exists
+  tags:
+    - otel_collector
+    - otel_collector_config
+
+- name: Apply validated OpenTelemetry Collector restart
+  ansible.builtin.meta: flush_handlers
+  tags:
+    - otel_collector
+    - otel_collector_config
+    - otel_collector_service
+
+- name: Manage OpenTelemetry Collector service
+  ansible.builtin.include_tasks:
+    file: service.yml
+    apply:
+      tags:
+        - otel_collector
+        - otel_collector_service
+        - systemd
+  when: _otel_collector_binary.stat.exists
+  tags:
+    - otel_collector
+    - otel_collector_service
+    - systemd
+
+- name: Report fresh-host OpenTelemetry Collector check-mode limitation
+  ansible.builtin.debug:
+    msg: >-
+      A normal run is required to install the verified package before its
+      configuration can be validated or its upstream systemd unit managed.
+  when:
+    - ansible_check_mode
+    - not _otel_collector_binary.stat.exists
+  changed_when: true
+  tags:
+    - otel_collector

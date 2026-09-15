@@ -1,0 +1,8 @@
+---
+- name: Restart OpenTelemetry Collector
+  ansible.builtin.systemd_service:
+    name: "{{ _otel_collector_service_name }}"
+    state: restarted
+  when:
+    - otel_collector_service_state == 'started'
+    - not ansible_check_mode

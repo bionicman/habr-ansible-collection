@@ -1,0 +1,127 @@
+---
+- name: Test OpenTelemetry Collector role contract
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_facts:
+      distribution: Ubuntu
+      distribution_release: noble
+    otel_collector_version: "0.160.0"
+    otel_collector_package:
+      url: https://mirror.example.org/artifacts/collector/package
+      checksum: sha256:0000000000000000000000000000000000000000000000000000000000000000
+      filename: otelcol-contrib_0.160.0_linux_amd64.deb
+    otel_collector_config:
+      receivers:
+        nop: {}
+      exporters:
+        nop: {}
+      service:
+        pipelines:
+          traces:
+            receivers: [nop]
+            exporters: [nop]
+    otel_collector_environment:
+      SYNTHETIC_TOKEN: synthetic-value
+    otel_collector_state_directories:
+      - path: /var/lib/otelcol-contrib/synthetic-state
+        owner: otelcol-contrib
+        group: otelcol-contrib
+        mode: "0750"
+  tasks:
+    - name: Accept complete generic OpenTelemetry Collector contract
+      ansible.builtin.include_role:
+        name: otel_collector
+        tasks_from: validate
+
+    - name: Initialize invalid contract results
+      ansible.builtin.set_fact:
+        otel_collector_test_empty_config_rejected: false
+        otel_collector_test_bad_package_rejected: false
+        otel_collector_test_bad_filename_rejected: false
+        otel_collector_test_reserved_environment_rejected: false
+        otel_collector_test_bad_directory_rejected: false
+
+    - name: Reject empty native configuration
+      block:
+        - name: Validate empty native configuration
+          ansible.builtin.include_role:
+            name: otel_collector
+            tasks_from: validate
+          vars:
+            otel_collector_config: {}
+      rescue:
+        - name: Record empty native configuration rejection
+          ansible.builtin.set_fact:
+            otel_collector_test_empty_config_rejected: true
+
+    - name: Reject unverified package shape
+      block:
+        - name: Validate package without checksum
+          ansible.builtin.include_role:
+            name: otel_collector
+            tasks_from: validate
+          vars:
+            otel_collector_package:
+              url: https://mirror.example.org/artifacts/collector/package
+              filename: otelcol-contrib_0.160.0_linux_amd64.deb
+      rescue:
+        - name: Record unverified package rejection
+          ansible.builtin.set_fact:
+            otel_collector_test_bad_package_rejected: true
+
+    - name: Reject reserved environment key
+      block:
+        - name: Validate reserved environment key
+          ansible.builtin.include_role:
+            name: otel_collector
+            tasks_from: validate
+          vars:
+            otel_collector_environment:
+              OTELCOL_OPTIONS: --config=/tmp/other.yaml
+      rescue:
+        - name: Record reserved environment rejection
+          ansible.builtin.set_fact:
+            otel_collector_test_reserved_environment_rejected: true
+
+    - name: Reject package filename for another version
+      block:
+        - name: Validate mismatched package filename
+          ansible.builtin.include_role:
+            name: otel_collector
+            tasks_from: validate
+          vars:
+            otel_collector_package:
+              url: https://mirror.example.org/artifacts/collector/package
+              checksum: sha256:0000000000000000000000000000000000000000000000000000000000000000
+              filename: otelcol-contrib_0.159.0_linux_amd64.deb
+      rescue:
+        - name: Record mismatched package filename rejection
+          ansible.builtin.set_fact:
+            otel_collector_test_bad_filename_rejected: true
+
+    - name: Reject incomplete state directory
+      block:
+        - name: Validate incomplete state directory
+          ansible.builtin.include_role:
+            name: otel_collector
+            tasks_from: validate
+          vars:
+            otel_collector_state_directories:
+              - path: /var/lib/otelcol-contrib/incomplete
+                owner: otelcol-contrib
+      rescue:
+        - name: Record incomplete state directory rejection
+          ansible.builtin.set_fact:
+            otel_collector_test_bad_directory_rejected: true
+
+    - name: Verify invalid contracts were rejected
+      ansible.builtin.assert:
+        that:
+          - otel_collector_test_empty_config_rejected
+          - otel_collector_test_bad_package_rejected
+          - otel_collector_test_bad_filename_rejected
+          - otel_collector_test_reserved_environment_rejected
+          - otel_collector_test_bad_directory_rejected
+        quiet: true
