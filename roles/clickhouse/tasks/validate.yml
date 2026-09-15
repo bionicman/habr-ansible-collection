@@ -1,0 +1,90 @@
+---
+- name: Validate ClickHouse base contract
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Ubuntu'
+      - ansible_facts['distribution_release'] in _clickhouse_supported_releases
+      - ansible_facts['architecture'] == 'x86_64'
+      - clickhouse_version is string
+      - clickhouse_version is match('^[0-9][0-9A-Za-z.+:~-]*$')
+      - clickhouse_version | lower != 'latest'
+      - "'*' not in clickhouse_version"
+      - clickhouse_server_config is mapping
+      - clickhouse_server_config | length > 0
+      - clickhouse_users_config is mapping
+      - clickhouse_keeper_config is mapping
+      - clickhouse_server_service_enabled is boolean
+      - clickhouse_server_service_state in ['started', 'stopped']
+      - clickhouse_keeper_service_enabled is boolean
+      - clickhouse_keeper_service_state in ['started', 'stopped']
+      - clickhouse_server_readiness is mapping
+      - clickhouse_keeper_readiness is mapping
+      - clickhouse_legacy_config_acknowledged is boolean
+    fail_msg: >-
+      clickhouse requires Ubuntu 24.04 amd64, an explicit exact Debian version,
+      a non-empty native server configuration mapping, mapping-shaped users and
+      Keeper inputs, and valid independent service lifecycle values.
+    quiet: true
+
+- name: Validate local ClickHouse Keeper desired state
+  ansible.builtin.assert:
+    that:
+      - clickhouse_keeper_config.keeper_server is defined
+      - clickhouse_keeper_config.keeper_server is mapping
+      - clickhouse_keeper_config.keeper_server | length > 0
+      - clickhouse_keeper_config.keeper_server.server_id is defined
+      - clickhouse_keeper_config.keeper_server.tcp_port is defined
+      - clickhouse_keeper_config.keeper_server.log_storage_path is defined
+      - clickhouse_keeper_config.keeper_server.snapshot_storage_path is defined
+      - clickhouse_keeper_config.keeper_server.raft_configuration is defined
+      - clickhouse_keeper_config.keeper_server.raft_configuration is mapping
+      - clickhouse_keeper_config.keeper_server.raft_configuration | length > 0
+    fail_msg: >-
+      A non-empty clickhouse_keeper_config must explicitly contain a non-empty
+      keeper_server with server_id, tcp_port, log_storage_path,
+      snapshot_storage_path, and raft_configuration. The role supplies no
+      Keeper identity, peer, port, or storage topology defaults.
+    quiet: true
+  when: clickhouse_keeper_config | length > 0
+  no_log: true
+
+- name: Validate ClickHouse Server readiness contract
+  ansible.builtin.assert:
+    that:
+      - clickhouse_server_readiness.keys() | difference(_clickhouse_readiness_keys) | length == 0
+      - clickhouse_server_readiness.host is defined
+      - clickhouse_server_readiness.host is string
+      - clickhouse_server_readiness.host | length > 0
+      - clickhouse_server_readiness.port is defined
+      - clickhouse_server_readiness.port | int > 0
+      - clickhouse_server_readiness.port | int < 65536
+      - clickhouse_server_readiness.get('secure', false) is boolean
+      - clickhouse_server_readiness.get('retries', 12) | int > 0
+      - clickhouse_server_readiness.get('delay', 5) | int >= 0
+      - clickhouse_server_readiness.get('connect_timeout', 5) | int > 0
+    fail_msg: >-
+      Non-empty clickhouse_server_readiness requires explicit host and port and
+      accepts only documented connection, authentication, query, and retry keys.
+    quiet: true
+  when: clickhouse_server_readiness | length > 0
+  no_log: true
+
+- name: Validate ClickHouse Keeper readiness contract
+  ansible.builtin.assert:
+    that:
+      - clickhouse_keeper_config | length > 0
+      - clickhouse_keeper_readiness.keys() | difference(_clickhouse_keeper_readiness_keys) | length == 0
+      - clickhouse_keeper_readiness.host is defined
+      - clickhouse_keeper_readiness.host is string
+      - clickhouse_keeper_readiness.host | length > 0
+      - clickhouse_keeper_readiness.port is defined
+      - clickhouse_keeper_readiness.port | int > 0
+      - clickhouse_keeper_readiness.port | int < 65536
+      - clickhouse_keeper_readiness.get('retries', 12) | int > 0
+      - clickhouse_keeper_readiness.get('delay', 5) | int >= 0
+      - clickhouse_keeper_readiness.get('connect_timeout', 5) | int > 0
+    fail_msg: >-
+      Non-empty clickhouse_keeper_readiness requires managed local Keeper plus
+      explicit host and port and accepts only documented retry keys.
+    quiet: true
+  when: clickhouse_keeper_readiness | length > 0

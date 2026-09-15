@@ -1,0 +1,77 @@
+---
+- name: Ensure ClickHouse Keeper fragment directory exists
+  ansible.builtin.file:
+    path: "{{ _clickhouse_keeper_config_dir }}"
+    state: directory
+    owner: root
+    group: "{{ _clickhouse_group }}"
+    mode: "0750"
+
+- name: Deploy role-owned ClickHouse Keeper configuration
+  ansible.builtin.template:
+    src: keeper.yaml.j2
+    dest: "{{ _clickhouse_keeper_fragment_path }}"
+    owner: root
+    group: "{{ _clickhouse_group }}"
+    mode: "0640"
+    validate: "{{ _clickhouse_validation_helper_path }} %s"
+  register: _clickhouse_keeper_config_file
+  no_log: true
+  notify: Restart ClickHouse Keeper
+
+- name: Parse effective ClickHouse Keeper configuration before restart
+  ansible.builtin.command:
+    argv:
+      - "{{ _clickhouse_extract_binary_path }}"
+      - "--config-file={{ _clickhouse_keeper_config_path }}"
+      - --key=keeper_server.server_id
+  changed_when: false
+  no_log: true
+  when:
+    - not ansible_check_mode
+    - >-
+      _clickhouse_keeper_config_file.changed
+      or _clickhouse_packages_changed
+
+- name: Queue ClickHouse Keeper restart after package version change
+  ansible.builtin.debug:
+    msg: ClickHouse package version changed; Keeper restart is required.
+  changed_when: true
+  notify: Restart ClickHouse Keeper
+  when:
+    - not ansible_check_mode
+    - _clickhouse_packages_changed
+
+- name: Apply validated ClickHouse Keeper restart
+  ansible.builtin.meta: flush_handlers
+
+- name: Converge package-provided ClickHouse Keeper service lifecycle
+  ansible.builtin.systemd_service:
+    name: "{{ _clickhouse_keeper_service_name }}"
+    enabled: "{{ clickhouse_keeper_service_enabled }}"
+    state: "{{ clickhouse_keeper_service_state }}"
+
+- name: Verify ClickHouse Keeper readiness with upstream ruok command
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -c
+      - >-
+        import socket,sys;
+        s=socket.create_connection((sys.argv[1],int(sys.argv[2])),float(sys.argv[3]));
+        s.sendall(b'ruok');
+        response=s.recv(16);
+        s.close();
+        raise SystemExit(0 if response.strip()==b'imok' else 1)
+      - "{{ clickhouse_keeper_readiness.host }}"
+      - "{{ clickhouse_keeper_readiness.port | string }}"
+      - "{{ clickhouse_keeper_readiness.get('connect_timeout', 5) | string }}"
+  register: _clickhouse_keeper_readiness_result
+  changed_when: false
+  retries: "{{ clickhouse_keeper_readiness.get('retries', 12) }}"
+  delay: "{{ clickhouse_keeper_readiness.get('delay', 5) }}"
+  until: _clickhouse_keeper_readiness_result.rc == 0
+  when:
+    - not ansible_check_mode
+    - clickhouse_keeper_service_state == 'started'
+    - clickhouse_keeper_readiness | length > 0

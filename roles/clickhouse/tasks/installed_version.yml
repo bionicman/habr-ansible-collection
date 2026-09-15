@@ -1,0 +1,60 @@
+---
+- name: Query installed ClickHouse Debian package versions
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/dpkg-query
+      - "--showformat=${Version}"
+      - --show
+      - "{{ _clickhouse_package_name }}"
+  loop: "{{ _clickhouse_packages }}"
+  loop_control:
+    loop_var: _clickhouse_package_name
+    label: "{{ _clickhouse_package_name }}"
+  register: _clickhouse_installed_packages
+  changed_when: false
+  check_mode: false
+
+- name: Require exact installed ClickHouse Debian package versions
+  ansible.builtin.assert:
+    that:
+      - _clickhouse_installed_package.rc == 0
+      - _clickhouse_installed_package.stdout == clickhouse_version
+    fail_msg: >-
+      Package {{ _clickhouse_installed_package._clickhouse_package_name }} is
+      not installed at exact Debian version {{ clickhouse_version }}.
+    quiet: true
+  loop: "{{ _clickhouse_installed_packages.results }}"
+  loop_control:
+    loop_var: _clickhouse_installed_package
+    label: "{{ _clickhouse_installed_package._clickhouse_package_name }}"
+
+- name: Query ClickHouse Server and client binary versions
+  ansible.builtin.command:
+    argv:
+      - "{{ _clickhouse_version_binary }}"
+      - --version
+  loop:
+    - "{{ _clickhouse_server_binary_path }}"
+    - "{{ _clickhouse_client_binary_path }}"
+  loop_control:
+    loop_var: _clickhouse_version_binary
+    label: "{{ _clickhouse_version_binary }}"
+  register: _clickhouse_binary_versions
+  changed_when: false
+  check_mode: false
+
+- name: Require requested version in ClickHouse binary output
+  ansible.builtin.assert:
+    that:
+      - _clickhouse_binary_version.rc == 0
+      - >-
+        clickhouse_version in
+        (_clickhouse_binary_version.stdout ~ _clickhouse_binary_version.stderr)
+    fail_msg: >-
+      {{ _clickhouse_binary_version._clickhouse_version_binary }} does not
+      report requested version {{ clickhouse_version }}.
+    quiet: true
+  loop: "{{ _clickhouse_binary_versions.results }}"
+  loop_control:
+    loop_var: _clickhouse_binary_version
+    label: "{{ _clickhouse_binary_version._clickhouse_version_binary }}"

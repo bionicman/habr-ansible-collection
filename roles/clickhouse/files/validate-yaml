@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+candidate=$1
+candidate_yaml="${candidate}.yaml"
+trap 'rm -f "$candidate_yaml"' EXIT HUP INT TERM
+
+cp -- "$candidate" "$candidate_yaml"
+/usr/bin/clickhouse-extract-from-config \
+    --config-file="$candidate_yaml" \
+    --key=__habr_validation__ \
+    --try >/dev/null

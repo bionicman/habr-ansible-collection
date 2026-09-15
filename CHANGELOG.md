@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+- `clickhouse`: Install an exact official ClickHouse package set, manage
+  validation-gated native Server/users fragments and the package Server unit,
+  and optionally manage standalone local Keeper from explicit native config.
+- `otel_collector`: Install a pinned verified OpenTelemetry Collector Contrib
+  Debian package and manage native config, environment, state directories,
+  validation-gated restart, and the upstream systemd service.
+
 ## [3.0.0] - 2026-09-10
 
 ### Breaking Changes

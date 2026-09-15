@@ -1,0 +1,104 @@
+---
+- name: Test ClickHouse legacy Keeper preflight
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    clickhouse_test_keeper_config:
+      keeper_server:
+        server_id: 1
+    clickhouse_test_keeper_path: "{{ clickhouse_test_dir.path }}/keeper.xml"
+    clickhouse_test_macros_path: "{{ clickhouse_test_dir.path }}/macros.xml"
+    clickhouse_test_legacy_paths:
+      - "{{ clickhouse_test_keeper_path }}"
+      - "{{ clickhouse_test_macros_path }}"
+  tasks:
+    - name: Create isolated preflight fixture directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: habr-clickhouse-preflight-
+      register: clickhouse_test_dir
+
+    - name: Create legacy embedded Keeper fixture
+      ansible.builtin.copy:
+        content: "<clickhouse/>\n"
+        dest: "{{ clickhouse_test_keeper_path }}"
+        mode: "0600"
+
+    - name: Initialize preflight results
+      ansible.builtin.set_fact:
+        clickhouse_test_unacknowledged_keeper_rejected: false
+        clickhouse_test_acknowledged_keeper_rejected: false
+        clickhouse_test_acknowledged_fragment_allowed: false
+
+    - name: Exercise legacy preflight scenarios
+      block:
+        - name: Reject unacknowledged embedded and standalone Keeper conflict
+          block:
+            - name: Run unacknowledged Keeper conflict preflight
+              ansible.builtin.include_role:
+                name: clickhouse
+                tasks_from: preflight
+              vars:
+                _clickhouse_legacy_keeper_path: "{{ clickhouse_test_keeper_path }}"
+                _clickhouse_known_legacy_paths: "{{ clickhouse_test_legacy_paths }}"
+                clickhouse_keeper_config: "{{ clickhouse_test_keeper_config }}"
+                clickhouse_legacy_config_acknowledged: false
+          rescue:
+            - name: Record unacknowledged Keeper conflict rejection
+              ansible.builtin.set_fact:
+                clickhouse_test_unacknowledged_keeper_rejected: true
+
+        - name: Reject acknowledged embedded and standalone Keeper conflict
+          block:
+            - name: Run acknowledged Keeper conflict preflight
+              ansible.builtin.include_role:
+                name: clickhouse
+                tasks_from: preflight
+              vars:
+                _clickhouse_legacy_keeper_path: "{{ clickhouse_test_keeper_path }}"
+                _clickhouse_known_legacy_paths: "{{ clickhouse_test_legacy_paths }}"
+                clickhouse_keeper_config: "{{ clickhouse_test_keeper_config }}"
+                clickhouse_legacy_config_acknowledged: true
+          rescue:
+            - name: Record acknowledged Keeper conflict rejection
+              ansible.builtin.set_fact:
+                clickhouse_test_acknowledged_keeper_rejected: true
+
+        - name: Replace Keeper fixture with ordinary legacy fragment
+          ansible.builtin.file:
+            path: "{{ clickhouse_test_keeper_path }}"
+            state: absent
+
+        - name: Create ordinary legacy fragment fixture
+          ansible.builtin.copy:
+            content: "<clickhouse/>\n"
+            dest: "{{ clickhouse_test_macros_path }}"
+            mode: "0600"
+
+        - name: Allow acknowledged ordinary legacy fragment without Keeper ownership
+          ansible.builtin.include_role:
+            name: clickhouse
+            tasks_from: preflight
+          vars:
+            _clickhouse_legacy_keeper_path: "{{ clickhouse_test_keeper_path }}"
+            _clickhouse_known_legacy_paths: "{{ clickhouse_test_legacy_paths }}"
+            clickhouse_keeper_config: {}
+            clickhouse_legacy_config_acknowledged: true
+
+        - name: Record acknowledged ordinary fragment acceptance
+          ansible.builtin.set_fact:
+            clickhouse_test_acknowledged_fragment_allowed: true
+
+        - name: Verify focused legacy preflight scenarios
+          ansible.builtin.assert:
+            that:
+              - clickhouse_test_unacknowledged_keeper_rejected
+              - clickhouse_test_acknowledged_keeper_rejected
+              - clickhouse_test_acknowledged_fragment_allowed
+            quiet: true
+      always:
+        - name: Remove isolated preflight fixture directory
+          ansible.builtin.file:
+            path: "{{ clickhouse_test_dir.path }}"
+            state: absent

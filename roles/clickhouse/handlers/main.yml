@@ -1,0 +1,17 @@
+---
+- name: Restart ClickHouse Keeper
+  ansible.builtin.systemd_service:
+    name: "{{ _clickhouse_keeper_service_name }}"
+    state: restarted
+  when:
+    - clickhouse_keeper_config | length > 0
+    - clickhouse_keeper_service_state == 'started'
+    - not ansible_check_mode
+
+- name: Restart ClickHouse Server
+  ansible.builtin.systemd_service:
+    name: "{{ _clickhouse_server_service_name }}"
+    state: restarted
+  when:
+    - clickhouse_server_service_state == 'started'
+    - not ansible_check_mode
