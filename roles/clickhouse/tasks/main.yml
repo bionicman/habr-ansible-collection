@@ -83,6 +83,20 @@
     - clickhouse_config
     - clickhouse_keeper
 
+- name: Manage ClickHouse executable UDFs
+  ansible.builtin.include_tasks:
+    file: udf.yml
+    apply:
+      tags:
+        - clickhouse
+        - clickhouse_config
+  when:
+    - _clickhouse_binary.stat.exists
+    - clickhouse_executable_udfs | length > 0
+  tags:
+    - clickhouse
+    - clickhouse_config
+
 - name: Manage local ClickHouse Keeper
   ansible.builtin.include_tasks:
     file: keeper.yml

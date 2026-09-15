@@ -6,9 +6,10 @@
   inputs; never introduce a release or topology default.
 - Package repository mechanics and exact APT installation stay delegated to
   `habr.linuxhost.packages`/`apt_repo`.
-- The role owns only the three `90-habr-clickhouse*.yaml` fragments and its
-  small validation helper. It does not own package main configs or foreign
-  fragments.
+- The role owns its three baseline `90-habr-clickhouse*.yaml` fragments, its
+  small validation helper, and UDF artifacts/function documents named by
+  explicit `clickhouse_executable_udfs` entries. It does not own package main
+  configs or foreign fragments and does not garbage-collect removed UDFs.
 - Empty Keeper config means zero Keeper ownership. Do not add a parallel
   `keeper_enabled` flag.
 - Legacy embedded `config.d/keeper.xml` plus non-empty Keeper config is an
@@ -33,6 +34,13 @@ Package version drift is captured before delegating installation. Queue the
 corresponding upgrade restart only after effective config parsing; notifying
 both handlers from the package include would let the first Keeper flush start
 Server before Server validation.
+
+Executable function documents live beside Server `config.xml`, not in
+`config.d`, because the package's `user_defined_executable_functions_config`
+glob is relative to that directory. The external function loader observes
+`*_function.*ml` changes without a Server restart. Artifact replacement also
+refreshes the matching document mtime so `executable_pool` processes are not
+left on the previous binary. UDF tasks must never notify the Keeper handler.
 
 ## Keeper merge rule
 

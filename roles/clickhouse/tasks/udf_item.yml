@@ -1,0 +1,175 @@
+---
+- name: Download verified ClickHouse executable UDF artifact
+  ansible.builtin.get_url:
+    url: "{{ _clickhouse_udf.artifact.url }}"
+    dest: "{{ _clickhouse_udf_cache_dir }}/{{ _clickhouse_udf.name }}.archive"
+    checksum: "{{ _clickhouse_udf.artifact.checksum }}"
+    owner: >-
+      {{ _clickhouse_udf_cache_owner if _clickhouse_udf_manage_file_ownership else omit }}
+    group: >-
+      {{ _clickhouse_udf_cache_group if _clickhouse_udf_manage_file_ownership else omit }}
+    mode: "0644"
+  no_log: true
+
+- name: Inspect installed ClickHouse executable UDF
+  ansible.builtin.stat:
+    path: "{{ _clickhouse_user_scripts_dir }}/{{ _clickhouse_udf.executable_name }}"
+    checksum_algorithm: sha256
+  register: _clickhouse_udf_installed
+  check_mode: false
+
+- name: Inspect ClickHouse executable UDF state marker
+  ansible.builtin.stat:
+    path: "{{ _clickhouse_udf_cache_dir }}/{{ _clickhouse_udf.name }}.installed"
+  register: _clickhouse_udf_marker
+  check_mode: false
+
+- name: Read ClickHouse executable UDF state marker
+  ansible.builtin.slurp:
+    src: "{{ _clickhouse_udf_cache_dir }}/{{ _clickhouse_udf.name }}.installed"
+  register: _clickhouse_udf_marker_content
+  when: _clickhouse_udf_marker.stat.exists
+  check_mode: false
+
+- name: Determine whether ClickHouse executable UDF installation is current
+  ansible.builtin.set_fact:
+    _clickhouse_udf_install_current: >-
+      {{
+        _clickhouse_udf_installed.stat.exists
+        and _clickhouse_udf_installed.stat.isreg
+        and _clickhouse_udf_marker.stat.exists
+        and (_clickhouse_udf_marker_content.content | default('') | b64decode).splitlines()
+            == [_clickhouse_udf.artifact.checksum,
+                _clickhouse_udf.archive_member,
+                _clickhouse_udf.executable_name,
+                _clickhouse_udf_installed.stat.checksum]
+      }}
+
+- name: Install changed ClickHouse executable UDF artifact
+  when:
+    - not ansible_check_mode
+    - not _clickhouse_udf_install_current
+  block:
+    - name: Create temporary ClickHouse executable UDF extraction directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: habr-clickhouse-udf-
+      register: _clickhouse_udf_extract_dir
+
+    - name: Extract requested ClickHouse executable UDF archive member
+      ansible.builtin.unarchive:
+        src: "{{ _clickhouse_udf_cache_dir }}/{{ _clickhouse_udf.name }}.archive"
+        dest: "{{ _clickhouse_udf_extract_dir.path }}"
+        include:
+          - "{{ _clickhouse_udf.archive_member }}"
+        remote_src: true
+
+    - name: Verify requested ClickHouse executable UDF archive member
+      ansible.builtin.stat:
+        path: "{{ _clickhouse_udf_extract_dir.path }}/{{ _clickhouse_udf.archive_member }}"
+        checksum_algorithm: sha256
+        follow: false
+      register: _clickhouse_udf_extracted
+
+    - name: Require requested ClickHouse executable UDF archive member
+      ansible.builtin.assert:
+        that:
+          - _clickhouse_udf_extracted.stat.exists
+          - _clickhouse_udf_extracted.stat.isreg
+          - not _clickhouse_udf_extracted.stat.islnk
+        fail_msg: >-
+          Artifact for {{ _clickhouse_udf.name }} does not contain the requested
+          regular archive member {{ _clickhouse_udf.archive_member }}.
+        quiet: true
+
+    - name: Install ClickHouse executable UDF
+      ansible.builtin.copy:
+        src: "{{ _clickhouse_udf_extract_dir.path }}/{{ _clickhouse_udf.archive_member }}"
+        dest: "{{ _clickhouse_user_scripts_dir }}/{{ _clickhouse_udf.executable_name }}"
+        remote_src: true
+        owner: >-
+          {{ _clickhouse_udf_executable_owner if _clickhouse_udf_manage_file_ownership else omit }}
+        group: >-
+          {{ _clickhouse_udf_executable_group if _clickhouse_udf_manage_file_ownership else omit }}
+        mode: "0750"
+      register: _clickhouse_udf_executable_file
+
+    - name: Record ClickHouse executable UDF installed state
+      ansible.builtin.copy:
+        content: |-
+          {{ _clickhouse_udf.artifact.checksum }}
+          {{ _clickhouse_udf.archive_member }}
+          {{ _clickhouse_udf.executable_name }}
+          {{ _clickhouse_udf_extracted.stat.checksum }}
+
+        dest: "{{ _clickhouse_udf_cache_dir }}/{{ _clickhouse_udf.name }}.installed"
+        owner: >-
+          {{ _clickhouse_udf_cache_owner if _clickhouse_udf_manage_file_ownership else omit }}
+        group: >-
+          {{ _clickhouse_udf_cache_group if _clickhouse_udf_manage_file_ownership else omit }}
+        mode: "0644"
+
+  always:
+    - name: Remove temporary ClickHouse executable UDF extraction directory
+      ansible.builtin.file:
+        path: "{{ _clickhouse_udf_extract_dir.path }}"
+        state: absent
+      when: _clickhouse_udf_extract_dir.path is defined
+      changed_when: false
+
+- name: Enforce ClickHouse executable UDF ownership and mode
+  ansible.builtin.file:
+    path: "{{ _clickhouse_user_scripts_dir }}/{{ _clickhouse_udf.executable_name }}"
+    state: file
+    owner: >-
+      {{ _clickhouse_udf_executable_owner if _clickhouse_udf_manage_file_ownership else omit }}
+    group: >-
+      {{ _clickhouse_udf_executable_group if _clickhouse_udf_manage_file_ownership else omit }}
+    mode: "0750"
+  register: _clickhouse_udf_executable_metadata
+  when:
+    - not ansible_check_mode or _clickhouse_udf_installed.stat.exists
+
+- name: Report pending ClickHouse executable UDF installation in check mode
+  ansible.builtin.debug:
+    msg: >-
+      Executable UDF {{ _clickhouse_udf.name }} will be extracted and installed
+      during a normal run.
+  changed_when: true
+  when:
+    - ansible_check_mode
+    - not _clickhouse_udf_install_current
+
+- name: Deploy role-owned ClickHouse executable function configuration
+  ansible.builtin.template:
+    src: udf-function.yaml.j2
+    dest: >-
+      {{ _clickhouse_udf_config_dir }}/{{ _clickhouse_udf_config_prefix }}{{ _clickhouse_udf.name }}_function.yaml
+    owner: "{{ 'root' if _clickhouse_udf_manage_file_ownership else omit }}"
+    group: >-
+      {{ _clickhouse_group if _clickhouse_udf_manage_file_ownership else omit }}
+    mode: "0640"
+    validate: "{{ _clickhouse_validation_helper_path }} %s"
+  register: _clickhouse_udf_config_file
+
+- name: Refresh executable function configuration after binary replacement
+  ansible.builtin.file:
+    path: >-
+      {{ _clickhouse_udf_config_dir }}/{{ _clickhouse_udf_config_prefix }}{{ _clickhouse_udf.name }}_function.yaml
+    modification_time: now
+  when:
+    - >-
+      _clickhouse_udf_executable_file.changed | default(false)
+      or _clickhouse_udf_executable_metadata.changed | default(false)
+    - not _clickhouse_udf_config_file.changed
+  changed_when: true
+
+- name: Accumulate ClickHouse executable UDF change state
+  ansible.builtin.set_fact:
+    _clickhouse_udfs_changed: >-
+      {{
+        _clickhouse_udfs_changed
+        or _clickhouse_udf_executable_file.changed | default(false)
+        or _clickhouse_udf_executable_metadata.changed | default(false)
+        or _clickhouse_udf_config_file.changed
+      }}

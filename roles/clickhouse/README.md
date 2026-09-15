@@ -95,6 +95,78 @@ The role does not read controller environment variables. Consumers must source
 secrets through their own inventory/secret workflow. Server and users rendering
 and parser output use `no_log`; both files are `root:clickhouse` mode `0640`.
 
+## Executable UDFs
+
+`clickhouse_executable_udfs` defaults to `[]`. A non-empty list opts into
+artifact and function-definition ownership for exactly the listed entries:
+
+```yaml
+clickhouse_executable_udfs:
+  - name: syntheticQuantile
+    artifact:
+      url: https://downloads.example.invalid/synthetic-quantile/v1.0.0/udf.tar.gz
+      checksum: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    archive_member: synthetic-quantile
+    executable_name: syntheticQuantile
+    function_config:
+      functions:
+        function:
+          name: syntheticQuantile
+          type: executable
+          command: ./syntheticQuantile
+          format: CSV
+          argument:
+            - name: values
+              type: Array(Float64)
+            - name: quantile
+              type: Float64
+          return_type: Float64
+```
+
+`function_config` is the complete native ClickHouse executable-function
+document. It must contain one `functions.function` mapping whose `name` equals
+the entry name, whose type is `executable` or `executable_pool`, and whose
+command invokes the declared `executable_name`. Other native function fields
+pass through unchanged; the role does not expose one variable per ClickHouse
+field.
+
+Each artifact requires an exact URL and `sha256:` checksum. The role caches the
+verified archive under `/var/cache/habr-clickhouse/udf/`, extracts only the
+requested safe relative member into a temporary directory, and installs it as
+`/var/lib/clickhouse/user_scripts/<executable_name>` with `root:clickhouse`
+ownership and mode `0750`. A state marker includes the artifact checksum,
+member, destination name, and installed executable checksum, so an unchanged
+run does not extract or install again and local executable drift is repaired.
+
+Function documents are written beside the package main config as
+`/etc/clickhouse-server/90-habr-clickhouse-<name>_function.yaml`. This matches
+the package's `*_function.*ml` loader. Candidate YAML and the effective Server
+config are parsed before service lifecycle continues. ClickHouse watches these
+function documents and reloads changed definitions; neither an executable nor
+a function-document change restarts Server, and UDF work never notifies Keeper.
+When an executable changes without a document content change, the role updates
+the document mtime so the loader refreshes it.
+
+Optional registration verification is enabled with:
+
+```yaml
+clickhouse_executable_udf_runtime_verification: true
+```
+
+It reuses the host, port, authentication, TLS, and retry settings from
+`clickhouse_server_readiness` and waits until every declared name appears in
+`system.functions`. This checks discovery only; it deliberately does not call
+functions whose arguments and side effects are consumer-specific.
+
+The role owns only files named by current explicit entries. It never scans or
+cleans `user_scripts`, never removes foreign function definitions, and does not
+garbage-collect files for entries removed from the list. That cleanup remains
+an explicit operator migration.
+
+SigNoz's `histogramQuantile` from `histogram-quantile/v0.0.1` can be expressed
+with this contract, but its version, URL, checksum, function signature, and
+enablement are consumer policy and are not role defaults.
+
 ## Local Keeper ownership
 
 `clickhouse_keeper_config: {}` means the role does not create a Keeper
@@ -148,9 +220,10 @@ clickhouse_keeper_service_state: started
 Only the package-provided `clickhouse-server.service` and
 `clickhouse-keeper.service` are used. Server or users fragment changes notify
 only the Server restart. Keeper fragment changes notify only the Keeper
-restart. Candidate and merged configuration parsing runs before handlers are
-flushed. If the requested service state is `stopped`, its handler does not
-start it. An unchanged run does not notify either handler.
+restart. Executable UDF changes rely on ClickHouse's function loader and notify
+neither handler. Candidate and merged configuration parsing runs before
+handlers are flushed. If the requested service state is `stopped`, its handler
+does not start it. An unchanged run does not notify either handler.
 
 The role records installed package versions before APT convergence. An actual
 version change also causes validation-gated restarts: Server always, and Keeper
@@ -242,6 +315,7 @@ Tags: `clickhouse`, `clickhouse_packages`, `clickhouse_config`,
 ## Non-goals
 
 The role does not manage databases/tables, firewall rules, filesystems/LVM,
-storage sizing, backup/restore, retention, monitoring, replication policy,
-application artifacts, or executable UDF binaries. It does not migrate legacy
-variables or delete legacy/manual configuration.
+storage sizing, backup/restore, retention, monitoring, replication policy, or
+application artifacts other than explicitly declared ClickHouse executable
+UDFs. It does not migrate legacy variables or delete legacy/manual
+configuration.

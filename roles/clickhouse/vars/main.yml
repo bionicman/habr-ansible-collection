@@ -28,6 +28,15 @@ _clickhouse_server_config_dir: /etc/clickhouse-server/config.d
 _clickhouse_users_config_dir: /etc/clickhouse-server/users.d
 _clickhouse_server_fragment_path: /etc/clickhouse-server/config.d/90-habr-clickhouse.yaml
 _clickhouse_users_fragment_path: /etc/clickhouse-server/users.d/90-habr-clickhouse-users.yaml
+_clickhouse_udf_config_dir: /etc/clickhouse-server
+_clickhouse_udf_config_prefix: 90-habr-clickhouse-
+_clickhouse_user_scripts_dir: /var/lib/clickhouse/user_scripts
+_clickhouse_udf_cache_dir: /var/cache/habr-clickhouse/udf
+_clickhouse_udf_executable_owner: root
+_clickhouse_udf_executable_group: clickhouse
+_clickhouse_udf_cache_owner: root
+_clickhouse_udf_cache_group: root
+_clickhouse_udf_manage_file_ownership: true
 
 _clickhouse_keeper_config_path: /etc/clickhouse-keeper/keeper_config.xml
 _clickhouse_keeper_config_dir: /etc/clickhouse-keeper/keeper_config.d
@@ -38,6 +47,17 @@ _clickhouse_server_service_name: clickhouse-server.service
 _clickhouse_keeper_service_name: clickhouse-keeper.service
 _clickhouse_user: clickhouse
 _clickhouse_group: clickhouse
+
+_clickhouse_udf_keys:
+  - name
+  - artifact
+  - archive_member
+  - executable_name
+  - function_config
+
+_clickhouse_udf_artifact_keys:
+  - url
+  - checksum
 
 _clickhouse_readiness_keys:
   - host
