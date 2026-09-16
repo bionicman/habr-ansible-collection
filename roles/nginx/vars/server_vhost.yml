@@ -489,6 +489,8 @@ __nginx_server_vhost_block_specs:
     members:
       - client_body_timeout
       - client_max_body_size
+      - lingering_timeout
+      - send_timeout
       - limit_req
       - port_in_redirect
 
