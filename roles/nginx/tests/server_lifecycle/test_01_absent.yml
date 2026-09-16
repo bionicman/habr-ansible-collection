@@ -1,0 +1,154 @@
+---
+- name: "SERVER LIFECYCLE | remove absent server artifacts"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    _nginx_active_layout: "debian"
+    _nginx_server_files_become: false
+    nginx_servers:
+      - name: "default"
+        state: "absent"
+      - name: "dangling"
+        state: "absent"
+      - name: "already-absent"
+        state: "absent"
+  handlers:
+    - name: "Test reload notification"
+      ansible.builtin.debug:
+        msg: "Reload requested"
+      listen: "Reload nginx"
+  tasks:
+    - name: "Create temporary server layout"
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: "nginx-server-lifecycle-"
+      register: _nginx_test_root
+
+    - name: "Exercise absent lifecycle"
+      block:
+        - name: "Define Debian-style test layout"
+          ansible.builtin.set_fact:
+            __nginx_layouts_config:
+              debian:
+                server_dir: "{{ _nginx_test_root.path }}/sites-available"
+                server_ext: ""
+                server_symlink_enable: true
+                server_symlink_dir: "{{ _nginx_test_root.path }}/sites-enabled"
+                server_symlink_ext: ""
+                server_symlink_prefix: "050_"
+                default_servers:
+                  - name: "default"
+                    symlink_prefix: ""
+                  - name: "dangling"
+                    symlink_prefix: "managed_"
+                  - name: "already-absent"
+                    symlink_prefix: "managed_"
+
+        - name: "Materialize server entries"
+          ansible.builtin.include_tasks: "../../tasks/materialize_server_entries.yml"
+
+        - name: "Select all materialized servers"
+          ansible.builtin.set_fact:
+            _nginx_selected_servers: "{{ _nginx_all_servers }}"
+
+        - name: "Assert absent entries retain managed path metadata"
+          ansible.builtin.assert:
+            that:
+              - _nginx_selected_servers | length == 3
+              - _nginx_selected_servers | map(attribute='state') | unique | list == ['absent']
+              - >-
+                (_nginx_selected_servers | selectattr('name', 'equalto', 'default') | first).symlink_prefix == ''
+              - >-
+                (_nginx_selected_servers | selectattr('name', 'equalto', 'dangling') | first).symlink_prefix == 'managed_'
+
+        - name: "Create Debian-style server directories"
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: directory
+            mode: "0755"
+          loop:
+            - "{{ _nginx_test_root.path }}/sites-available"
+            - "{{ _nginx_test_root.path }}/sites-enabled"
+
+        - name: "Create valid default server config"
+          ansible.builtin.copy:
+            content: "server {}\n"
+            dest: "{{ _nginx_test_root.path }}/sites-available/default"
+            mode: "0644"
+
+        - name: "Create valid default server symlink"
+          ansible.builtin.file:
+            src: "{{ _nginx_test_root.path }}/sites-available/default"
+            dest: "{{ _nginx_test_root.path }}/sites-enabled/default"
+            state: link
+            force: true
+            follow: false
+
+        - name: "Create dangling enabled symlink"
+          ansible.builtin.file:
+            src: "{{ _nginx_test_root.path }}/sites-available/dangling"
+            dest: "{{ _nginx_test_root.path }}/sites-enabled/managed_dangling"
+            state: link
+            force: true
+            follow: false
+
+        - name: "Inspect initial server paths without following symlinks"
+          ansible.builtin.stat:
+            path: "{{ item }}"
+            follow: false
+          loop:
+            - "{{ _nginx_test_root.path }}/sites-available/default"
+            - "{{ _nginx_test_root.path }}/sites-enabled/default"
+            - "{{ _nginx_test_root.path }}/sites-available/dangling"
+            - "{{ _nginx_test_root.path }}/sites-enabled/managed_dangling"
+            - "{{ _nginx_test_root.path }}/sites-available/already-absent"
+            - "{{ _nginx_test_root.path }}/sites-enabled/managed_already-absent"
+          register: _nginx_initial_paths
+
+        - name: "Assert normal, dangling, and already-absent preconditions"
+          ansible.builtin.assert:
+            that:
+              - _nginx_initial_paths.results[0].stat.exists
+              - _nginx_initial_paths.results[1].stat.islnk
+              - not _nginx_initial_paths.results[2].stat.exists
+              - _nginx_initial_paths.results[3].stat.islnk
+              - not _nginx_initial_paths.results[4].stat.exists
+              - not _nginx_initial_paths.results[5].stat.exists
+
+        - name: "Remove absent server artifacts on first run"
+          ansible.builtin.include_tasks: "../../tasks/remove_absent_servers.yml"
+
+        - name: "Inspect server paths without following symlinks"
+          ansible.builtin.stat:
+            path: "{{ item }}"
+            follow: false
+          loop:
+            - "{{ _nginx_test_root.path }}/sites-available/default"
+            - "{{ _nginx_test_root.path }}/sites-enabled/default"
+            - "{{ _nginx_test_root.path }}/sites-available/dangling"
+            - "{{ _nginx_test_root.path }}/sites-enabled/managed_dangling"
+            - "{{ _nginx_test_root.path }}/sites-available/already-absent"
+            - "{{ _nginx_test_root.path }}/sites-enabled/managed_already-absent"
+          register: _nginx_absent_paths
+
+        - name: "Assert valid, dangling, and already-absent cases are clean"
+          ansible.builtin.assert:
+            that:
+              - _nginx_absent_paths.results | map(attribute='stat.exists') | select('equalto', true) | list | length == 0
+              - _nginx_removed_server_symlinks.results | selectattr('changed', 'equalto', true) | list | length == 2
+              - _nginx_removed_server_configs.results | selectattr('changed', 'equalto', true) | list | length == 1
+
+        - name: "Remove absent server artifacts on second run"
+          ansible.builtin.include_tasks: "../../tasks/remove_absent_servers.yml"
+
+        - name: "Assert second absent run is idempotent"
+          ansible.builtin.assert:
+            that:
+              - _nginx_removed_server_symlinks.results | selectattr('changed', 'equalto', true) | list | length == 0
+              - _nginx_removed_server_configs.results | selectattr('changed', 'equalto', true) | list | length == 0
+      always:
+        - name: "Remove temporary server layout"
+          ansible.builtin.file:
+            path: "{{ _nginx_test_root.path }}"
+            state: absent
