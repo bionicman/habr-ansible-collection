@@ -369,8 +369,12 @@
 {%- macro render_composite_member(block, member, context_name, indent='', root_block=none) -%}
 {% set ns = namespace(out='') %}
 {% set value = block[member] if block[member] is defined else none %}
-{% if member == 'proxy_set_header' and nginx_server_runtime.proxy_set_header_registry is defined %}
-{% set value = nginx_server_runtime.proxy_set_header_registry.materialized %}
+{% if member == 'proxy_set_header' and value is boolean %}
+{% if value and root_block is not none and root_block.proxy_set_header is defined %}
+{% set value = root_block.proxy_set_header %}
+{% else %}
+{% set value = none %}
+{% endif %}
 {% endif %}
 {% if value is none %}
 {{- ns.out -}}
@@ -687,6 +691,11 @@
 {% set ns = namespace(out='') %}
 {% set runtime_block = server_runtime if server_runtime is not none else {} %}
 {% set effective_block = block %}
+{% set runtime_proxy_set_headers = runtime_block.proxy_set_header_registry.materialized
+  | default([]) %}
+{% if runtime_proxy_set_headers | length > 0 %}
+{% set effective_block = effective_block | combine({'proxy_set_header': runtime_proxy_set_headers}, recursive=True) %}
+{% endif %}
 {% if runtime_block['if'] is defined %}
 {% set effective_block = effective_block | combine({'if': runtime_block['if']}, recursive=True) %}
 {% endif %}
