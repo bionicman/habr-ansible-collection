@@ -1,0 +1,171 @@
+---
+- name: Create ClickHouse system-log policy state directory
+  ansible.builtin.file:
+    path: "{{ _clickhouse_system_logs_state_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: clickhouse_system_logs_manage
+
+- name: Read ClickHouse system-log policy state
+  ansible.builtin.slurp:
+    src: "{{ _clickhouse_system_logs_state_path }}"
+  register: _clickhouse_system_logs_state
+  failed_when: false
+  changed_when: false
+  when: clickhouse_system_logs_manage
+
+- name: Calculate ClickHouse system-log policy state
+  ansible.builtin.set_fact:
+    _clickhouse_system_logs_policy_hash: >-
+      {{ _clickhouse_system_logs_effective | to_json | hash('sha256') }}
+    _clickhouse_system_logs_migration_required: >-
+      {{
+        _clickhouse_system_logs_state.rc != 0
+        or (_clickhouse_system_logs_state.content | b64decode | trim)
+           != (_clickhouse_system_logs_effective | to_json | hash('sha256'))
+      }}
+  when: clickhouse_system_logs_manage
+
+- name: Require a connection for existing ClickHouse system-log TTL migration
+  ansible.builtin.assert:
+    that:
+      - clickhouse_server_readiness | length > 0
+    fail_msg: >-
+      Changing the role-managed ClickHouse system-log policy on an existing
+      installation requires clickhouse_server_readiness with credentials that
+      can ALTER system tables. This lets the role run MODIFY TTL before the
+      Server restart and prevents ClickHouse from renaming an existing log table.
+    quiet: true
+  when:
+    - clickhouse_system_logs_manage
+    - _clickhouse_system_logs_migration_required
+    - not _clickhouse_packages_were_absent
+
+- name: Deploy role-owned ClickHouse system-log configuration
+  ansible.builtin.template:
+    src: system-logs.yaml.j2
+    dest: "{{ _clickhouse_system_logs_fragment_path }}"
+    owner: root
+    group: "{{ _clickhouse_group }}"
+    mode: "0640"
+    validate: "{{ _clickhouse_validation_helper_path }} %s"
+  register: _clickhouse_system_logs_config_file
+  no_log: true
+  notify: Restart ClickHouse Server
+  when: clickhouse_system_logs_manage
+
+- name: Align existing ClickHouse system-log table TTLs before configuration restart
+  ansible.builtin.command:
+    argv: >-
+      {{
+        [_clickhouse_client_binary_path,
+         '--host', clickhouse_server_readiness.host | string,
+         '--port', clickhouse_server_readiness.port | string,
+         '--connect_timeout', clickhouse_server_readiness.get('connect_timeout', 5) | string,
+         '--query',
+         'ALTER TABLE IF EXISTS system.`'
+         ~ (_clickhouse_system_log.key | replace('`', '``'))
+         ~ '` MODIFY TTL ' ~ _clickhouse_system_log.value.ttl]
+        + (['--user', clickhouse_server_readiness.user | string]
+           if clickhouse_server_readiness.user is defined else [])
+        + (['--password', clickhouse_server_readiness.password | string]
+           if clickhouse_server_readiness.password is defined else [])
+        + (['--secure'] if clickhouse_server_readiness.get('secure', false) else [])
+      }}
+  loop: >-
+    {{
+      _clickhouse_system_logs_effective | dict2items
+      | selectattr('value.enabled')
+      | selectattr('value.ttl', 'defined')
+      | list
+    }}
+  loop_control:
+    loop_var: _clickhouse_system_log
+    label: "{{ _clickhouse_system_log.key }}"
+  changed_when: true
+  no_log: true
+  when:
+    - clickhouse_system_logs_manage
+    - _clickhouse_system_logs_migration_required
+    - not _clickhouse_packages_were_absent
+    - not ansible_check_mode
+
+- name: Detect table TTLs for enabled ClickHouse system logs without a desired TTL
+  ansible.builtin.command:
+    argv: >-
+      {{
+        [_clickhouse_client_binary_path,
+         '--host', clickhouse_server_readiness.host | string,
+         '--port', clickhouse_server_readiness.port | string,
+         '--connect_timeout', clickhouse_server_readiness.get('connect_timeout', 5) | string,
+         '--query',
+         "SELECT count() FROM system.tables WHERE database = 'system' AND name = '"
+         ~ (_clickhouse_system_log.key | replace("'", "''"))
+         ~ "' AND match(create_table_query, '(?is)ENGINE[[:space:]]*=[[:space:]]*.*[[:space:]]TTL[[:space:]]') FORMAT TSVRaw"]
+        + (['--user', clickhouse_server_readiness.user | string]
+           if clickhouse_server_readiness.user is defined else [])
+        + (['--password', clickhouse_server_readiness.password | string]
+           if clickhouse_server_readiness.password is defined else [])
+        + (['--secure'] if clickhouse_server_readiness.get('secure', false) else [])
+      }}
+  loop: >-
+    {{
+      _clickhouse_system_logs_effective | dict2items
+      | selectattr('value.enabled')
+      | rejectattr('value.ttl', 'defined')
+      | list
+    }}
+  loop_control:
+    loop_var: _clickhouse_system_log
+    label: "{{ _clickhouse_system_log.key }}"
+  register: _clickhouse_system_logs_no_ttl_metadata
+  changed_when: false
+  no_log: true
+  when:
+    - clickhouse_system_logs_manage
+    - _clickhouse_system_logs_migration_required
+    - not _clickhouse_packages_were_absent
+    - not ansible_check_mode
+
+- name: Remove obsolete ClickHouse system-log table TTLs before configuration restart
+  ansible.builtin.command:
+    argv: >-
+      {{
+        [_clickhouse_client_binary_path,
+         '--host', clickhouse_server_readiness.host | string,
+         '--port', clickhouse_server_readiness.port | string,
+         '--connect_timeout', clickhouse_server_readiness.get('connect_timeout', 5) | string,
+         '--query',
+         'ALTER TABLE IF EXISTS system.`'
+         ~ (_clickhouse_system_log_ttl_metadata.item.key | replace('`', '``'))
+         ~ '` REMOVE TTL']
+        + (['--user', clickhouse_server_readiness.user | string]
+           if clickhouse_server_readiness.user is defined else [])
+        + (['--password', clickhouse_server_readiness.password | string]
+           if clickhouse_server_readiness.password is defined else [])
+        + (['--secure'] if clickhouse_server_readiness.get('secure', false) else [])
+      }}
+  loop: "{{ _clickhouse_system_logs_no_ttl_metadata.results | default([]) }}"
+  loop_control:
+    loop_var: _clickhouse_system_log_ttl_metadata
+    label: "{{ _clickhouse_system_log_ttl_metadata.item.key }}"
+  changed_when: true
+  no_log: true
+  when:
+    - _clickhouse_system_log_ttl_metadata.stdout | trim == '1'
+
+- name: Remove role-owned ClickHouse system-log configuration when unmanaged
+  ansible.builtin.file:
+    path: "{{ _clickhouse_system_logs_fragment_path }}"
+    state: absent
+  register: _clickhouse_system_logs_config_file
+  notify: Restart ClickHouse Server
+  when: not clickhouse_system_logs_manage
+
+- name: Remove ClickHouse system-log policy state when unmanaged
+  ansible.builtin.file:
+    path: "{{ _clickhouse_system_logs_state_path }}"
+    state: absent
+  when: not clickhouse_system_logs_manage

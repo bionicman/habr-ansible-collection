@@ -11,6 +11,8 @@
       - "'*' not in clickhouse_version"
       - clickhouse_server_config is mapping
       - clickhouse_server_config | length > 0
+      - clickhouse_system_logs_manage is boolean
+      - clickhouse_system_logs is mapping
       - clickhouse_users_config is mapping
       - clickhouse_executable_udfs is sequence
       - clickhouse_executable_udfs is not string
@@ -26,9 +28,62 @@
     fail_msg: >-
       clickhouse requires Ubuntu 24.04 amd64, an explicit exact Debian version,
       a non-empty native server configuration mapping, mapping-shaped users and
-      Keeper inputs, a list-shaped executable UDF input, and valid independent
-      service lifecycle values.
+      Keeper and system-log inputs, a list-shaped executable UDF input, and
+      valid independent service lifecycle values.
     quiet: true
+
+- name: Normalize ClickHouse system-log policy
+  ansible.builtin.set_fact:
+    _clickhouse_system_logs_effective: >-
+      {{
+        _clickhouse_system_logs_default_policy
+        | combine(clickhouse_system_logs, recursive=true)
+        if clickhouse_system_logs_manage else {}
+      }}
+
+- name: Validate ClickHouse system-log override entries
+  ansible.builtin.assert:
+    that:
+      - _clickhouse_system_log.key is string
+      - _clickhouse_system_log.key | length > 0
+      - _clickhouse_system_log.value is mapping
+      - >-
+        _clickhouse_system_log.value.keys()
+        | difference(_clickhouse_system_logs_keys)
+        | length == 0
+    fail_msg: >-
+      clickhouse_system_logs must be a mapping of non-empty system-log names to
+      mapping-shaped per-log overrides containing only enabled and ttl.
+    quiet: true
+  loop: "{{ clickhouse_system_logs | dict2items }}"
+  loop_control:
+    loop_var: _clickhouse_system_log
+    label: "{{ _clickhouse_system_log.key | default('invalid system log') }}"
+
+- name: Validate effective ClickHouse system-log policy
+  ansible.builtin.assert:
+    that:
+      - _clickhouse_system_log.key is string
+      - _clickhouse_system_log.key | length > 0
+      - _clickhouse_system_log.value is mapping
+      - _clickhouse_system_log.value.enabled is defined
+      - _clickhouse_system_log.value.enabled is boolean
+      - >-
+        not _clickhouse_system_log.value.enabled
+        or _clickhouse_system_log.value.ttl is not defined
+        or (
+          _clickhouse_system_log.value.ttl is string
+          and _clickhouse_system_log.value.ttl | length > 0
+        )
+    fail_msg: >-
+      Each effective ClickHouse system-log policy entry must be a non-empty
+      name and mapping with boolean enabled. An enabled log may optionally set
+      ttl, which must be a non-empty string when present.
+    quiet: true
+  loop: "{{ _clickhouse_system_logs_effective | dict2items }}"
+  loop_control:
+    loop_var: _clickhouse_system_log
+    label: "{{ _clickhouse_system_log.key | default('invalid system log') }}"
 
 - name: Validate ClickHouse executable UDF identity uniqueness
   ansible.builtin.assert:

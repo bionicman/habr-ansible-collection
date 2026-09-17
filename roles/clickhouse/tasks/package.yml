@@ -52,3 +52,10 @@
         | list
         | length != (_clickhouse_packages | length)
       }}
+    _clickhouse_packages_were_absent: >-
+      {{
+        _clickhouse_packages_before.results
+        | selectattr('rc', 'equalto', 0)
+        | list
+        | length == 0
+      }}

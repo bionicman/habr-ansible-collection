@@ -27,7 +27,10 @@ _clickhouse_server_config_path: /etc/clickhouse-server/config.xml
 _clickhouse_server_config_dir: /etc/clickhouse-server/config.d
 _clickhouse_users_config_dir: /etc/clickhouse-server/users.d
 _clickhouse_server_fragment_path: /etc/clickhouse-server/config.d/90-habr-clickhouse.yaml
+_clickhouse_system_logs_fragment_path: /etc/clickhouse-server/config.d/91-habr-clickhouse-system-logs.yaml
 _clickhouse_users_fragment_path: /etc/clickhouse-server/users.d/90-habr-clickhouse-users.yaml
+_clickhouse_system_logs_state_dir: /var/lib/habr-clickhouse
+_clickhouse_system_logs_state_path: /var/lib/habr-clickhouse/system-logs-policy.sha256
 _clickhouse_udf_config_dir: /etc/clickhouse-server
 _clickhouse_udf_config_prefix: 90-habr-clickhouse-
 _clickhouse_user_scripts_dir: /var/lib/clickhouse/user_scripts
@@ -78,6 +81,36 @@ _clickhouse_keeper_readiness_keys:
   - retries
   - delay
   - connect_timeout
+
+_clickhouse_system_logs_default_policy:
+  query_log:
+    enabled: true
+    ttl: event_date + INTERVAL 30 DAY DELETE
+  metric_log:
+    enabled: true
+    ttl: event_date + INTERVAL 14 DAY DELETE
+  part_log:
+    enabled: true
+    ttl: event_date + INTERVAL 30 DAY DELETE
+  aggregated_zookeeper_log:
+    enabled: true
+    ttl: event_date + INTERVAL 30 DAY DELETE
+  processors_profile_log:
+    enabled: true
+    ttl: event_date + INTERVAL 30 DAY DELETE
+  zookeeper_connection_log:
+    enabled: true
+    ttl: event_date + INTERVAL 30 DAY DELETE
+  trace_log:
+    enabled: false
+  asynchronous_metric_log:
+    enabled: false
+  text_log:
+    enabled: false
+
+_clickhouse_system_logs_keys:
+  - enabled
+  - ttl
 
 # Exact filenames written by the legacy ansible-linuxhost clickhouse role.
 # Detection is intentionally narrow; arbitrary manual semantic conflicts cannot

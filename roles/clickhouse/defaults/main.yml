@@ -6,6 +6,16 @@ clickhouse_version: ""
 # Required native ClickHouse server fragment.
 clickhouse_server_config: {}
 
+# Enable the role's additive system-log retention policy. The policy itself is
+# held privately so a consumer can provide a partial per-log override without
+# replacing the remaining safe defaults.
+clickhouse_system_logs_manage: true
+
+# Per-log overrides for the role policy. Each value may set enabled and/or ttl.
+# This mapping never affects system logs that are absent from both this mapping
+# and the role policy.
+clickhouse_system_logs: {}
+
 # Native users/profiles/quotas fragment. An empty mapping produces an empty,
 # role-owned fragment and does not alter package or foreign fragments.
 clickhouse_users_config: {}

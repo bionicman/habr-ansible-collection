@@ -66,6 +66,92 @@ clickhouse_server_config:
 
 Every value in that example is consumer policy, not a role default.
 
+## System-log retention policy
+
+ClickHouse's high-volume system logs are useful operational evidence, but an
+unbounded default can consume material disk space. The role therefore adds a
+separate, later native fragment at
+`/etc/clickhouse-server/config.d/91-habr-clickhouse-system-logs.yaml`.
+`clickhouse_server_config` remains the complete consumer-owned Server mapping;
+the dedicated system-log fragment is merged after it and is authoritative for
+every log named in the role policy. Normal Server settings and system-log names
+not named by either policy remain untouched.
+
+| System log | Default |
+| --- | --- |
+| `query_log` | enabled, 30d |
+| `metric_log` | enabled, 14d |
+| `part_log` | enabled, 30d |
+| `aggregated_zookeeper_log` | enabled, 30d |
+| `processors_profile_log` | enabled, 30d |
+| `zookeeper_connection_log` | enabled, 30d |
+| `trace_log` | disabled |
+| `asynchronous_metric_log` | disabled |
+| `text_log` | disabled |
+
+The public override mapping is intentionally empty by default; it is combined
+recursively with the role's policy, so an override of one table does not erase
+the other defaults:
+
+```yaml
+clickhouse_system_logs:
+  query_log:
+    ttl: event_date + INTERVAL 45 DAY DELETE
+  trace_log:
+    enabled: true
+  part_log:
+    enabled: false
+```
+
+Every entry supports only boolean `enabled` and optional non-empty native `ttl`
+keys; unknown per-log keys fail validation. The role deliberately treats the
+TTL expression as ClickHouse SQL rather than trying to parse it. A
+default-disabled log can be re-enabled with `enabled: true`; omitting its `ttl`
+inherits the upstream table-layout defaults. A disabled log renders the native
+YAML equivalent of `remove="remove"`:
+
+```yaml
+trace_log:
+  "@remove": remove
+```
+
+Set `clickhouse_system_logs_manage: false` to remove only this role-owned
+fragment and completely opt out of the policy. It neither deletes system-log
+tables nor changes unlisted upstream logs. When both interfaces name the same
+log, the dedicated policy wins because its `91-...` fragment follows the
+consumer's `90-habr-clickhouse.yaml` fragment in ClickHouse's lexicographic
+native merge order.
+
+### Existing system-log tables
+
+ClickHouse 25.12 compares the full generated `CREATE TABLE` for a system log
+at startup. A TTL-only config change can therefore otherwise rename an existing
+table to `query_log_0` (and create a new table). To avoid that lifecycle, on a
+pre-existing installation the role uses the already documented
+`clickhouse_server_readiness` connection before the Server restart and runs
+idempotent-on-policy-change table metadata migration. For an enabled policy
+entry with `ttl`, it runs `ALTER TABLE IF EXISTS system.<log> MODIFY TTL ...`.
+For an enabled entry without `ttl`, it first inspects that table's
+`system.tables.create_table_query` and runs
+`ALTER TABLE IF EXISTS system.<log> REMOVE TTL` only when the existing table
+has a table-level TTL clause. ClickHouse 25.12 exposes no dedicated table-TTL
+catalog column, so the latter check recognizes the generated post-`ENGINE` TTL
+clause; it is intentionally limited to the upstream system-log table
+definitions supported by this role. The configured account must be able to read
+`system.tables` and alter the corresponding system tables; without readiness
+connection settings the role fails before it writes/restarts the changed policy.
+
+The role records only its applied policy fingerprint under
+`/var/lib/habr-clickhouse/`; it uses this to avoid repeating the ALTER on an
+unchanged run. It commits a new fingerprint only after effective Server
+configuration parsing, handler restart, and package-service convergence; for a
+started Server with readiness configured, readiness must also succeed first.
+It never runs `MATERIALIZE TTL`, `DROP`, or `TRUNCATE` for a system-log table.
+Thus the ALTER changes table metadata and normal background TTL processing may
+later expire rows under the declared retention policy, but the role does not
+force an immediate expensive mutation. Disabling a log only stops future
+logging; its existing table and historical data are retained.
+
 ## Users, profiles, and quotas
 
 `clickhouse_users_config` defaults to `{}` and is serialized to the separate
@@ -319,8 +405,8 @@ Tags: `clickhouse`, `clickhouse_packages`, `clickhouse_config`,
 
 ## Non-goals
 
-The role does not manage databases/tables, firewall rules, filesystems/LVM,
-storage sizing, backup/restore, retention, monitoring, replication policy, or
-application artifacts other than explicitly declared ClickHouse executable
-UDFs. It does not migrate legacy variables or delete legacy/manual
-configuration.
+The role does not manage application databases/tables, firewall rules,
+filesystems/LVM, storage sizing, backup/restore, monitoring, replication
+policy, or application artifacts other than explicitly declared ClickHouse
+executable UDFs. Its narrow system-log retention policy is documented above.
+It does not migrate legacy variables or delete legacy/manual configuration.

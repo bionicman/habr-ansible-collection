@@ -10,6 +10,11 @@
   small validation helper, and UDF artifacts/function documents named by
   explicit `clickhouse_executable_udfs` entries. It does not own package main
   configs or foreign fragments and does not garbage-collect removed UDFs.
+- System-log policy is a fourth, later `91-habr-clickhouse-system-logs.yaml`
+  Server fragment. Keep its defaults private and combine consumer overrides so
+  a partial override never replaces unrelated default logs. Its named sections
+  are authoritative over the ordinary `90-habr-clickhouse.yaml` fragment;
+  absent system-log names remain upstream-owned.
 - Empty Keeper config means zero Keeper ownership. Do not add a parallel
   `keeper_enabled` flag.
 - Legacy embedded `config.d/keeper.xml` plus non-empty Keeper config is an
@@ -29,6 +34,21 @@ the atomic template replacement and before `flush_handlers`.
 Keeper converges before Server so a consumer can point Server at a local
 Keeper. Handler names and isolation are lifecycle contracts. A users fragment
 belongs to Server and therefore shares only the Server handler.
+
+ClickHouse 25.12 renames an existing system-log table when its generated CREATE
+TABLE statement differs, including a TTL difference. Before a policy change is
+restarted on an existing installation, use the declared readiness connection to
+run `ALTER TABLE IF EXISTS ... MODIFY TTL` for a desired TTL or, only after
+confirming a table-level TTL through `system.tables.create_table_query`,
+`ALTER TABLE IF EXISTS ... REMOVE TTL` for a desired no-TTL table. Version
+25.12 has no dedicated table-TTL catalog field; the narrow post-ENGINE DDL
+clause check is limited to its upstream system-log table definitions. Never use
+MATERIALIZE TTL, DROP, or TRUNCATE. The role-owned policy fingerprint prevents
+repeat ALTERs on an unchanged run and is committed only after Server effective
+config parsing, handler restart, service convergence, and configured started
+service readiness. If the required readiness connection is absent, fail before
+writing/restarting the changed policy rather than allowing an implicit `_N`
+rename.
 
 Package version drift is captured before delegating installation. Queue the
 corresponding upgrade restart only after effective config parsing; notifying

@@ -11,6 +11,9 @@
   no_log: true
   notify: Restart ClickHouse Server
 
+- name: Manage ClickHouse system-log retention policy
+  ansible.builtin.include_tasks: system_logs.yml
+
 - name: Deploy role-owned ClickHouse users configuration
   ansible.builtin.template:
     src: users.yaml.j2
@@ -35,6 +38,7 @@
     - not ansible_check_mode
     - >-
       _clickhouse_server_config_file.changed
+      or _clickhouse_system_logs_config_file.changed | default(false)
       or _clickhouse_packages_changed
       or _clickhouse_udfs_changed | default(false)
 
@@ -104,6 +108,19 @@
     - not ansible_check_mode
     - clickhouse_server_service_state == 'started'
     - clickhouse_server_readiness | length > 0
+
+- name: Record applied ClickHouse system-log policy
+  ansible.builtin.copy:
+    content: "{{ _clickhouse_system_logs_policy_hash }}\n"
+    dest: "{{ _clickhouse_system_logs_state_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  no_log: true
+  when:
+    - clickhouse_system_logs_manage
+    - _clickhouse_system_logs_migration_required | default(false)
+    - not ansible_check_mode
 
 - name: Verify executable UDF runtime registration
   ansible.builtin.include_tasks: verify_udfs.yml

@@ -1,0 +1,23 @@
+---
+- name: Initialize invalid ClickHouse system-log case
+  ansible.builtin.set_fact:
+    clickhouse_test_system_log_rejected: false
+
+- name: Validate invalid ClickHouse system-log case
+  block:
+    - name: Include ClickHouse validation
+      ansible.builtin.include_role:
+        name: clickhouse
+        tasks_from: validate
+      vars:
+        clickhouse_system_logs: "{{ clickhouse_test_invalid_system_log_case.value }}"
+  rescue:
+    - name: Record invalid ClickHouse system-log rejection
+      ansible.builtin.set_fact:
+        clickhouse_test_system_log_rejected: true
+
+- name: Require invalid ClickHouse system-log rejection
+  ansible.builtin.assert:
+    that:
+      - clickhouse_test_system_log_rejected
+    quiet: true

@@ -40,8 +40,9 @@
         raft_configuration:
           server:
             - id: 17
-              hostname: keeper.example.invalid
-              port: 19234
+          hostname: keeper.example.invalid
+          port: 19234
+    _clickhouse_system_logs_effective: {}
   tasks:
     - name: Create temporary ClickHouse rendering directory
       ansible.builtin.tempfile:
