@@ -1,0 +1,42 @@
+---
+- name: Deploy OpenTelemetry Collector environment file
+  ansible.builtin.template:
+    src: otelcol-contrib.conf.j2
+    dest: "{{ _otel_collector_environment_path }}"
+    owner: root
+    group: root
+    mode: "0600"
+  register: _otel_collector_environment_file
+  no_log: true
+  notify: Restart OpenTelemetry Collector
+
+- name: Deploy native OpenTelemetry Collector configuration
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: "{{ _otel_collector_config_path }}"
+    owner: root
+    group: "{{ _otel_collector_group }}"
+    mode: "0640"
+    validate: >-
+      {{ _otel_collector_binary_path }} validate --config=%s
+  environment: "{{ otel_collector_environment }}"
+  register: _otel_collector_config_file
+  no_log: "{{ otel_collector_environment | length > 0 }}"
+  notify: Restart OpenTelemetry Collector
+
+- name: Validate changed OpenTelemetry Collector runtime configuration
+  ansible.builtin.command:
+    argv:
+      - "{{ _otel_collector_binary_path }}"
+      - validate
+      - "--config={{ _otel_collector_config_path }}"
+  environment: "{{ otel_collector_environment }}"
+  register: _otel_collector_config_validation
+  changed_when: false
+  failed_when: _otel_collector_config_validation.rc != 0
+  no_log: "{{ otel_collector_environment | length > 0 }}"
+  when:
+    - not ansible_check_mode
+    - >-
+      _otel_collector_config_file.changed
+      or _otel_collector_environment_file.changed
