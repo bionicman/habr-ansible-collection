@@ -109,26 +109,26 @@ clickhouse_executable_udfs:
     archive_member: synthetic-quantile
     executable_name: syntheticQuantile
     function_config:
-      functions:
-        function:
-          name: syntheticQuantile
-          type: executable
-          command: ./syntheticQuantile
-          format: CSV
-          argument:
-            - name: values
-              type: Array(Float64)
-            - name: quantile
-              type: Float64
-          return_type: Float64
+      function:
+        name: syntheticQuantile
+        type: executable
+        command: ./syntheticQuantile
+        format: CSV
+        argument:
+          - name: values
+            type: Array(Float64)
+          - name: quantile
+            type: Float64
+        return_type: Float64
 ```
 
 `function_config` is the complete native ClickHouse executable-function
-document. It must contain one `functions.function` mapping whose `name` equals
-the entry name, whose type is `executable` or `executable_pool`, and whose
-command invokes the declared `executable_name`. Other native function fields
-pass through unchanged; the role does not expose one variable per ClickHouse
-field.
+document. It must contain exactly one top-level `function` mapping whose `name`
+equals the entry name, whose type is `executable` or `executable_pool`, and
+whose command invokes the declared `executable_name`. Other native function
+fields pass through unchanged; the role does not expose one variable per
+ClickHouse field. The XML-shaped `functions.function` nesting is not accepted
+for YAML function documents.
 
 Each artifact requires an exact URL and `sha256:` checksum. The role caches the
 verified archive under `/var/cache/habr-clickhouse/udf/`, extracts only the
@@ -158,8 +158,10 @@ clickhouse_executable_udf_runtime_verification: true
 
 It reuses the host, port, authentication, TLS, and retry settings from
 `clickhouse_server_readiness` and waits until every declared name appears in
-`system.functions`. This checks discovery only; it deliberately does not call
-functions whose arguments and side effects are consumer-specific.
+`system.functions`. Exhausting retries because the client fails, the query
+returns unexpected output, or fewer functions are registered fails the play.
+This checks discovery only; it deliberately does not call functions whose
+arguments and side effects are consumer-specific.
 
 The role owns only files named by current explicit entries. It never scans or
 cleans `user_scripts`, never removes foreign function definitions, and does not

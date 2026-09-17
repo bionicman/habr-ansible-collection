@@ -10,38 +10,36 @@
       archive_member: histogram-quantile
       executable_name: histogramQuantile
       function_config:
-        functions:
-          function:
-            name: histogramQuantile
-            type: executable
-            command: ./histogramQuantile
-            format: CSV
-            argument:
-              - name: buckets
-                type: Array(Float64)
-              - name: counts
-                type: Array(Float64)
-              - name: quantile
-                type: Float64
-            return_type: Float64
+        function:
+          name: histogramQuantile
+          type: executable
+          command: ./histogramQuantile
+          format: CSV
+          argument:
+            - name: buckets
+              type: Array(Float64)
+            - name: counts
+              type: Array(Float64)
+            - name: quantile
+              type: Float64
+          return_type: Float64
     clickhouse_test_udf_two:
       name: syntheticAdd
       artifact: {}
       archive_member: nested/synthetic-add
       executable_name: syntheticAdd
       function_config:
-        functions:
-          function:
-            name: syntheticAdd
-            type: executable
-            command: ./syntheticAdd --csv
-            format: CSV
-            argument:
-              - name: left
-                type: Float64
-              - name: right
-                type: Float64
-            return_type: Float64
+        function:
+          name: syntheticAdd
+          type: executable
+          command: ./syntheticAdd --csv
+          format: CSV
+          argument:
+            - name: left
+              type: Float64
+            - name: right
+              type: Float64
+          return_type: Float64
   tasks:
     - name: Create temporary ClickHouse executable UDF fixture root
       ansible.builtin.tempfile:
@@ -162,6 +160,17 @@
             loop_var: clickhouse_test_function
           register: clickhouse_test_udf_configs
 
+        - name: Inspect rendered synthetic executable UDF configs
+          ansible.builtin.stat:
+            path: >-
+              {{ clickhouse_test_udf_root.path }}/config/90-habr-clickhouse-{{ clickhouse_test_function }}_function.yaml
+          loop:
+            - histogramQuantile
+            - syntheticAdd
+          loop_control:
+            loop_var: clickhouse_test_function
+          register: clickhouse_test_udf_config_files
+
         - name: Verify multiple UDF rendering, mode, and idempotence
           ansible.builtin.assert:
             that:
@@ -176,6 +185,17 @@
               - clickhouse_test_udf_directory.stat.mode == '0750'
               - clickhouse_test_installed_udfs.results | selectattr('stat.exists') | list | length == 2
               - clickhouse_test_installed_udfs.results | map(attribute='stat.mode') | unique | list == ['0750']
+              - clickhouse_test_installed_udfs.results | map(attribute='stat.pw_name') | unique | list == [clickhouse_test_udf_root.owner]
+              - clickhouse_test_installed_udfs.results | map(attribute='stat.gr_name') | unique | list == [lookup('ansible.builtin.pipe', 'id -gn')]
+              - clickhouse_test_udf_config_files.results | map(attribute='stat.mode') | unique | list == ['0640']
+              - clickhouse_test_udf_config_files.results | map(attribute='stat.pw_name') | unique | list == [clickhouse_test_udf_root.owner]
+              - clickhouse_test_udf_config_files.results | map(attribute='stat.gr_name') | unique | list == [lookup('ansible.builtin.pipe', 'id -gn')]
+              - >-
+                (clickhouse_test_udf_configs.results[0].content | b64decode | from_yaml).keys()
+                | list == ['function']
+              - >-
+                (clickhouse_test_udf_configs.results[1].content | b64decode | from_yaml).keys()
+                | list == ['function']
               - >-
                 (clickhouse_test_udf_configs.results[0].content | b64decode | from_yaml)
                 == clickhouse_test_udf_one.function_config

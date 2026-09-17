@@ -78,16 +78,16 @@
       - _clickhouse_udf.executable_name is match('^[A-Za-z_][A-Za-z0-9_.-]*$')
       - _clickhouse_udf.function_config is defined
       - _clickhouse_udf.function_config is mapping
-      - _clickhouse_udf.function_config.functions is defined
-      - _clickhouse_udf.function_config.functions is mapping
-      - _clickhouse_udf.function_config.functions.function is defined
-      - _clickhouse_udf.function_config.functions.function is mapping
-      - _clickhouse_udf.function_config.functions.function.name | default('') == _clickhouse_udf.name
-      - _clickhouse_udf.function_config.functions.function.type | default('') in ['executable', 'executable_pool']
-      - _clickhouse_udf.function_config.functions.function.command is defined
-      - _clickhouse_udf.function_config.functions.function.command is string
+      - _clickhouse_udf.function_config.keys() | difference(['function']) | length == 0
+      - _clickhouse_udf.function_config | length == 1
+      - _clickhouse_udf.function_config.function is defined
+      - _clickhouse_udf.function_config.function is mapping
+      - _clickhouse_udf.function_config.function.name | default('') == _clickhouse_udf.name
+      - _clickhouse_udf.function_config.function.type | default('') in ['executable', 'executable_pool']
+      - _clickhouse_udf.function_config.function.command is defined
+      - _clickhouse_udf.function_config.function.command is string
       - >-
-        _clickhouse_udf.function_config.functions.function.command
+        _clickhouse_udf.function_config.function.command
         is match('^(?:[.]/)?' + (_clickhouse_udf.executable_name | regex_escape) + '(?:[ ]|$)')
     fail_msg: >-
       Each executable UDF requires only documented keys, a safe unique name,

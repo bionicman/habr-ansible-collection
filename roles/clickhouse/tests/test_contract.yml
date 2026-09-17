@@ -21,20 +21,19 @@
         archive_member: histogram-quantile
         executable_name: histogramQuantile
         function_config:
-          functions:
-            function:
-              name: histogramQuantile
-              type: executable
-              command: ./histogramQuantile
-              format: CSV
-              argument:
-                - name: buckets
-                  type: Array(Float64)
-                - name: counts
-                  type: Array(Float64)
-                - name: quantile
-                  type: Float64
-              return_type: Float64
+          function:
+            name: histogramQuantile
+            type: executable
+            command: ./histogramQuantile
+            format: CSV
+            argument:
+              - name: buckets
+                type: Array(Float64)
+              - name: counts
+                type: Array(Float64)
+              - name: quantile
+                type: Float64
+            return_type: Float64
     clickhouse_server_readiness:
       host: 127.0.0.1
       port: 9000
@@ -197,11 +196,50 @@
               archive_member: other-function
               executable_name: histogramQuantile
               function_config:
+                function:
+                  name: otherFunction
+                  type: executable
+                  command: ./histogramQuantile
+        - label: XML-shaped function nesting
+          udfs:
+            - name: oldShape
+              artifact:
+                url: https://example.invalid/udf.tar.gz
+                checksum: sha256:0000000000000000000000000000000000000000000000000000000000000000
+              archive_member: udf
+              executable_name: udf
+              function_config:
                 functions:
                   function:
-                    name: otherFunction
+                    name: oldShape
                     type: executable
-                    command: ./histogramQuantile
+                    command: ./udf
+        - label: mismatched function name
+          udfs:
+            - name: histogramQuantile
+              artifact:
+                url: https://example.invalid/udf.tar.gz
+                checksum: sha256:0000000000000000000000000000000000000000000000000000000000000000
+              archive_member: histogram-quantile
+              executable_name: histogramQuantile
+              function_config:
+                function:
+                  name: otherFunction
+                  type: executable
+                  command: ./histogramQuantile
+        - label: mismatched function command
+          udfs:
+            - name: histogramQuantile
+              artifact:
+                url: https://example.invalid/udf.tar.gz
+                checksum: sha256:0000000000000000000000000000000000000000000000000000000000000000
+              archive_member: histogram-quantile
+              executable_name: histogramQuantile
+              function_config:
+                function:
+                  name: histogramQuantile
+                  type: executable
+                  command: ./otherExecutable
       loop_control:
         loop_var: clickhouse_test_invalid_udf_case
         label: "{{ clickhouse_test_invalid_udf_case.label }}"
@@ -214,5 +252,5 @@
           - clickhouse_test_empty_server_rejected
           - clickhouse_test_incomplete_keeper_rejected
           - clickhouse_test_keeper_readiness_without_keeper_rejected
-          - clickhouse_test_invalid_udfs_rejected | length == 8
+          - clickhouse_test_invalid_udfs_rejected | length == 11
         quiet: true
