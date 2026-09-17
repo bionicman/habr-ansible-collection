@@ -1,0 +1,218 @@
+---
+- name: Test ClickHouse role contract
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_facts:
+      distribution: Ubuntu
+      distribution_release: noble
+      architecture: x86_64
+    clickhouse_version: "25.12.5.44"
+    clickhouse_server_config:
+      listen_host: [127.0.0.1]
+      tcp_port: 9000
+    clickhouse_users_config: {}
+    clickhouse_executable_udfs:
+      - name: histogramQuantile
+        artifact:
+          url: https://example.invalid/histogram-quantile/v0.0.1/histogram-quantile.tar.gz
+          checksum: sha256:0000000000000000000000000000000000000000000000000000000000000000
+        archive_member: histogram-quantile
+        executable_name: histogramQuantile
+        function_config:
+          functions:
+            function:
+              name: histogramQuantile
+              type: executable
+              command: ./histogramQuantile
+              format: CSV
+              argument:
+                - name: buckets
+                  type: Array(Float64)
+                - name: counts
+                  type: Array(Float64)
+                - name: quantile
+                  type: Float64
+              return_type: Float64
+    clickhouse_server_readiness:
+      host: 127.0.0.1
+      port: 9000
+  tasks:
+    - name: Accept complete generic ClickHouse contract
+      ansible.builtin.include_role:
+        name: clickhouse
+        tasks_from: validate
+
+    - name: Accept empty executable UDF contract
+      ansible.builtin.include_role:
+        name: clickhouse
+        tasks_from: validate
+      vars:
+        clickhouse_executable_udfs: []
+
+    - name: Initialize invalid ClickHouse contract results
+      ansible.builtin.set_fact:
+        clickhouse_test_missing_version_rejected: false
+        clickhouse_test_floating_version_rejected: false
+        clickhouse_test_empty_server_rejected: false
+        clickhouse_test_incomplete_keeper_rejected: false
+        clickhouse_test_keeper_readiness_without_keeper_rejected: false
+        clickhouse_test_invalid_udfs_rejected: []
+
+    - name: Reject missing exact version
+      block:
+        - name: Validate missing exact version
+          ansible.builtin.include_role:
+            name: clickhouse
+            tasks_from: validate
+          vars:
+            clickhouse_version: ""
+      rescue:
+        - name: Record missing exact version rejection
+          ansible.builtin.set_fact:
+            clickhouse_test_missing_version_rejected: true
+
+    - name: Reject floating version
+      block:
+        - name: Validate floating version
+          ansible.builtin.include_role:
+            name: clickhouse
+            tasks_from: validate
+          vars:
+            clickhouse_version: latest
+      rescue:
+        - name: Record floating version rejection
+          ansible.builtin.set_fact:
+            clickhouse_test_floating_version_rejected: true
+
+    - name: Reject empty Server desired state
+      block:
+        - name: Validate empty Server desired state
+          ansible.builtin.include_role:
+            name: clickhouse
+            tasks_from: validate
+          vars:
+            clickhouse_server_config: {}
+      rescue:
+        - name: Record empty Server desired state rejection
+          ansible.builtin.set_fact:
+            clickhouse_test_empty_server_rejected: true
+
+    - name: Reject incomplete Keeper desired state
+      block:
+        - name: Validate incomplete Keeper desired state
+          ansible.builtin.include_role:
+            name: clickhouse
+            tasks_from: validate
+          vars:
+            clickhouse_keeper_config:
+              keeper_server:
+                server_id: 1
+      rescue:
+        - name: Record incomplete Keeper desired state rejection
+          ansible.builtin.set_fact:
+            clickhouse_test_incomplete_keeper_rejected: true
+
+    - name: Reject Keeper readiness without managed Keeper
+      block:
+        - name: Validate Keeper readiness without managed Keeper
+          ansible.builtin.include_role:
+            name: clickhouse
+            tasks_from: validate
+          vars:
+            clickhouse_keeper_readiness:
+              host: 127.0.0.1
+              port: 9181
+      rescue:
+        - name: Record Keeper readiness ownership rejection
+          ansible.builtin.set_fact:
+            clickhouse_test_keeper_readiness_without_keeper_rejected: true
+
+    - name: Reject invalid executable UDF contracts
+      ansible.builtin.include_tasks:
+        file: assert_invalid_udf.yml
+      loop:
+        - label: missing name
+          udfs:
+            - artifact:
+                url: https://example.invalid/udf.tar.gz
+                checksum: sha256:0000000000000000000000000000000000000000000000000000000000000000
+              archive_member: udf
+              executable_name: udf
+              function_config: {}
+        - label: missing URL
+          udfs:
+            - name: missingUrl
+              artifact:
+                checksum: sha256:0000000000000000000000000000000000000000000000000000000000000000
+              archive_member: udf
+              executable_name: udf
+              function_config: {}
+        - label: missing checksum
+          udfs:
+            - name: missingChecksum
+              artifact:
+                url: https://example.invalid/udf.tar.gz
+              archive_member: udf
+              executable_name: udf
+              function_config: {}
+        - label: missing archive member
+          udfs:
+            - name: missingMember
+              artifact:
+                url: https://example.invalid/udf.tar.gz
+                checksum: sha256:0000000000000000000000000000000000000000000000000000000000000000
+              executable_name: udf
+              function_config: {}
+        - label: unsafe executable name
+          udfs:
+            - name: unsafeExecutable
+              artifact:
+                url: https://example.invalid/udf.tar.gz
+                checksum: sha256:0000000000000000000000000000000000000000000000000000000000000000
+              archive_member: udf
+              executable_name: ../udf
+              function_config: {}
+        - label: unsafe archive member
+          udfs:
+            - name: unsafeMember
+              artifact:
+                url: https://example.invalid/udf.tar.gz
+                checksum: sha256:0000000000000000000000000000000000000000000000000000000000000000
+              archive_member: ../udf
+              executable_name: udf
+              function_config: {}
+        - label: duplicate names
+          udfs:
+            - "{{ clickhouse_executable_udfs[0] }}"
+            - "{{ clickhouse_executable_udfs[0] }}"
+        - label: duplicate executable names
+          udfs:
+            - "{{ clickhouse_executable_udfs[0] }}"
+            - name: otherFunction
+              artifact:
+                url: https://example.invalid/udf.tar.gz
+                checksum: sha256:0000000000000000000000000000000000000000000000000000000000000000
+              archive_member: other-function
+              executable_name: histogramQuantile
+              function_config:
+                functions:
+                  function:
+                    name: otherFunction
+                    type: executable
+                    command: ./histogramQuantile
+      loop_control:
+        loop_var: clickhouse_test_invalid_udf_case
+        label: "{{ clickhouse_test_invalid_udf_case.label }}"
+
+    - name: Verify invalid ClickHouse contracts were rejected
+      ansible.builtin.assert:
+        that:
+          - clickhouse_test_missing_version_rejected
+          - clickhouse_test_floating_version_rejected
+          - clickhouse_test_empty_server_rejected
+          - clickhouse_test_incomplete_keeper_rejected
+          - clickhouse_test_keeper_readiness_without_keeper_rejected
+          - clickhouse_test_invalid_udfs_rejected | length == 8
+        quiet: true

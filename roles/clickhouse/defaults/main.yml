@@ -1,0 +1,35 @@
+---
+# Required exact Debian package version. There is deliberately no product
+# version default in this reusable role.
+clickhouse_version: ""
+
+# Required native ClickHouse server fragment.
+clickhouse_server_config: {}
+
+# Native users/profiles/quotas fragment. An empty mapping produces an empty,
+# role-owned fragment and does not alter package or foreign fragments.
+clickhouse_users_config: {}
+
+# Optional executable UDF artifacts and native ClickHouse function definitions.
+# Empty means no UDF artifact or function-config ownership.
+clickhouse_executable_udfs: []
+
+# When enabled, use clickhouse_server_readiness connection settings to verify
+# that every configured executable UDF is visible in system.functions.
+clickhouse_executable_udf_runtime_verification: false
+
+# Empty means that local ClickHouse Keeper is completely unmanaged.
+clickhouse_keeper_config: {}
+
+clickhouse_server_service_enabled: true
+clickhouse_server_service_state: started
+clickhouse_keeper_service_enabled: true
+clickhouse_keeper_service_state: started
+
+# Non-empty mappings enable readiness checks. Connection/authentication values
+# are explicit because they cannot be inferred safely from native config.
+clickhouse_server_readiness: {}
+clickhouse_keeper_readiness: {}
+
+# A migration acknowledgement, not an instruction to remove legacy files.
+clickhouse_legacy_config_acknowledged: false

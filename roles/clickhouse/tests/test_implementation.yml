@@ -1,0 +1,113 @@
+---
+- name: Test ClickHouse implementation ownership and lifecycle
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Load ClickHouse implementation files
+      ansible.builtin.set_fact:
+        clickhouse_test_main: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/main.yml') | from_yaml }}
+        clickhouse_test_package: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/package.yml') | from_yaml }}
+        clickhouse_test_server: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/server.yml') | from_yaml }}
+        clickhouse_test_keeper: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/keeper.yml') | from_yaml }}
+        clickhouse_test_udf: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/udf_item.yml') | from_yaml }}
+        clickhouse_test_handlers: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../handlers/main.yml') | from_yaml }}
+        clickhouse_test_defaults: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../defaults/main.yml') | from_yaml }}
+        clickhouse_test_vars: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../vars/main.yml') | from_yaml }}
+        clickhouse_test_sources: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/main.yml')
+             ~ lookup('ansible.builtin.file', playbook_dir + '/../tasks/package.yml')
+             ~ lookup('ansible.builtin.file', playbook_dir + '/../tasks/server.yml')
+             ~ lookup('ansible.builtin.file', playbook_dir + '/../tasks/keeper.yml')
+             ~ lookup('ansible.builtin.file', playbook_dir + '/../tasks/udf.yml')
+             ~ lookup('ansible.builtin.file', playbook_dir + '/../tasks/udf_item.yml') }}
+
+    - name: Verify package primitive reuse and exact package composition
+      ansible.builtin.assert:
+        that:
+          - clickhouse_test_package | length == 3
+          - "'ansible.builtin.include_role' in clickhouse_test_package[1]"
+          - >-
+            clickhouse_test_package[1]['ansible.builtin.include_role'].name
+            == 'habr.linuxhost.packages'
+          - clickhouse_test_vars._clickhouse_packages == ['clickhouse-common-static', 'clickhouse-server', 'clickhouse-client']
+          - "'ansible.builtin.apt_repository' not in clickhouse_test_sources"
+          - "'ansible.builtin.apt_key' not in clickhouse_test_sources"
+          - "'ansible.builtin.apt:' not in clickhouse_test_sources"
+        quiet: true
+
+    - name: Verify stable narrow file ownership
+      ansible.builtin.assert:
+        that:
+          - clickhouse_test_vars._clickhouse_server_fragment_path == '/etc/clickhouse-server/config.d/90-habr-clickhouse.yaml'
+          - clickhouse_test_vars._clickhouse_users_fragment_path == '/etc/clickhouse-server/users.d/90-habr-clickhouse-users.yaml'
+          - clickhouse_test_vars._clickhouse_keeper_fragment_path == '/etc/clickhouse-keeper/keeper_config.d/90-habr-clickhouse.yaml'
+          - clickhouse_test_vars._clickhouse_user_scripts_dir == '/var/lib/clickhouse/user_scripts'
+          - clickhouse_test_vars._clickhouse_udf_config_dir == '/etc/clickhouse-server'
+          - clickhouse_test_vars._clickhouse_udf_executable_owner == 'root'
+          - clickhouse_test_vars._clickhouse_udf_executable_group == 'clickhouse'
+          - clickhouse_test_vars._clickhouse_udf_manage_file_ownership
+          - "clickhouse_test_sources | regex_findall('state: absent') | length == 1"
+          - "'/etc/clickhouse-server/config.xml' not in (clickhouse_test_server | to_json)"
+          - clickhouse_test_server[0].no_log == true
+          - clickhouse_test_server[1].no_log == true
+          - clickhouse_test_keeper[1].no_log == true
+        quiet: true
+
+    - name: Verify Keeper ownership is controlled only by config presence
+      ansible.builtin.assert:
+        that:
+          - clickhouse_test_defaults.clickhouse_keeper_config == {}
+          - >-
+            'clickhouse_keeper_config | length > 0'
+            in clickhouse_test_main[7].when
+          - "'clickhouse_keeper_enabled' not in clickhouse_test_sources"
+          - clickhouse_test_defaults.clickhouse_server_config == {}
+          - clickhouse_test_defaults.clickhouse_version == ''
+          - clickhouse_test_defaults.clickhouse_executable_udfs == []
+          - >-
+            'clickhouse_executable_udfs | length > 0'
+            in clickhouse_test_main[6].when
+        quiet: true
+
+    - name: Verify validation ordering and isolated handlers
+      ansible.builtin.assert:
+        that:
+          - "'ansible.builtin.command' in clickhouse_test_server[2]"
+          - "'ansible.builtin.command' in clickhouse_test_server[3]"
+          - clickhouse_test_server[5]['ansible.builtin.meta'] == 'flush_handlers'
+          - "'ansible.builtin.command' in clickhouse_test_keeper[2]"
+          - clickhouse_test_keeper[4]['ansible.builtin.meta'] == 'flush_handlers'
+          - clickhouse_test_server[0].notify == 'Restart ClickHouse Server'
+          - clickhouse_test_server[1].notify == 'Restart ClickHouse Server'
+          - clickhouse_test_keeper[1].notify == 'Restart ClickHouse Keeper'
+          - clickhouse_test_server[4].notify == 'Restart ClickHouse Server'
+          - clickhouse_test_keeper[3].notify == 'Restart ClickHouse Keeper'
+          - "'Restart ClickHouse Keeper' not in (clickhouse_test_udf | to_json)"
+          - clickhouse_test_handlers | length == 2
+          - clickhouse_test_handlers[0].name == 'Restart ClickHouse Keeper'
+          - clickhouse_test_handlers[1].name == 'Restart ClickHouse Server'
+          - clickhouse_test_handlers[0]['ansible.builtin.systemd_service'].name != clickhouse_test_handlers[1]['ansible.builtin.systemd_service'].name
+          - "'not ansible_check_mode' in clickhouse_test_handlers[0].when"
+          - "'not ansible_check_mode' in clickhouse_test_handlers[1].when"
+        quiet: true
+
+    - name: Verify no hidden product or topology policy
+      ansible.builtin.assert:
+        that:
+          - "'signoz' not in (clickhouse_test_defaults | to_json | lower)"
+          - "'histogramquantile' not in (clickhouse_test_defaults | to_json | lower)"
+          - "'10.0.0.0/8' not in (clickhouse_test_defaults | to_json)"
+          - "'remote_servers' not in (clickhouse_test_defaults | to_json)"
+          - "'cluster' not in (clickhouse_test_defaults | to_json)"
+          - "'shard' not in (clickhouse_test_defaults | to_json)"
+          - "'replica' not in (clickhouse_test_defaults | to_json)"
+        quiet: true

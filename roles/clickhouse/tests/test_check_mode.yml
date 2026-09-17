@@ -1,0 +1,29 @@
+---
+- name: Test ClickHouse rendering in check mode
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    clickhouse_server_config:
+      listen_host: [127.0.0.1]
+      tcp_port: 9000
+  tasks:
+    - name: Predict ClickHouse Server fragment rendering
+      ansible.builtin.template:
+        src: "{{ playbook_dir | dirname }}/templates/server.yaml.j2"
+        dest: /tmp/habr-clickhouse-check-mode-config.yaml
+        mode: "0640"
+      register: clickhouse_test_check_render
+
+    - name: Inspect ClickHouse check-mode destination
+      ansible.builtin.stat:
+        path: /tmp/habr-clickhouse-check-mode-config.yaml
+      register: clickhouse_test_check_destination
+      check_mode: false
+
+    - name: Verify check mode predicts without materializing
+      ansible.builtin.assert:
+        that:
+          - clickhouse_test_check_render.changed
+          - not clickhouse_test_check_destination.stat.exists
+        quiet: true

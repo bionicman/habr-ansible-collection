@@ -1,0 +1,54 @@
+---
+- name: Inspect ClickHouse package versions before convergence
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/dpkg-query
+      - "--showformat=${Version}"
+      - --show
+      - "{{ _clickhouse_package_name }}"
+  loop: "{{ _clickhouse_packages }}"
+  loop_control:
+    loop_var: _clickhouse_package_name
+    label: "{{ _clickhouse_package_name }}"
+  register: _clickhouse_packages_before
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Configure repository and install exact ClickHouse package set
+  ansible.builtin.include_role:
+    name: habr.linuxhost.packages
+    apply:
+      tags:
+        - clickhouse
+        - clickhouse_packages
+        - packages
+        - apt
+        - deb
+  vars:
+    packages_custom_repos:
+      - "{{ _clickhouse_repository }}"
+    packages_install_common: >-
+      {{ _clickhouse_packages
+         | map('regex_replace', '$', '=' ~ clickhouse_version)
+         | list }}
+    packages_install_extra: []
+    packages_install_urls: []
+    packages_remove_list: []
+  tags:
+    - clickhouse
+    - clickhouse_packages
+    - packages
+    - apt
+    - deb
+
+- name: Record whether ClickHouse package version changed
+  ansible.builtin.set_fact:
+    _clickhouse_packages_changed: >-
+      {{
+        _clickhouse_packages_before.results
+        | selectattr('rc', 'equalto', 0)
+        | selectattr('stdout', 'equalto', clickhouse_version)
+        | list
+        | length != (_clickhouse_packages | length)
+      }}

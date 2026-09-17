@@ -32,6 +32,7 @@ Detailed documentation for each role is available in its respective `roles/<name
 Some roles may also include a role-local `DEVELOPMENT.md` with internal design notes and contributor guidance for that specific role.
 
 - `apt_repo`: Helper role to manage APT repositories (supports legacy lists and deb822 sources).
+- `clickhouse`: Installs exact ClickHouse Server packages, manages native config fragments, and optionally manages local ClickHouse Keeper.
 - `dell_openmanage`: Configures Dell OpenManage iSM APT repository and installs Dell iSM packages.
 - `docker`: Installs Docker Engine from Docker's official APT repository and manages a baseline daemon configuration.
 - `garagehq`: Installs and configures [Garage](https://garagehq.deuxfleurs.fr/) S3-compatible storage.
