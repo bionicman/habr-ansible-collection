@@ -14,6 +14,8 @@
           {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/server.yml') | from_yaml }}
         clickhouse_test_keeper: >-
           {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/keeper.yml') | from_yaml }}
+        clickhouse_test_udf_lifecycle: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/udf.yml') | from_yaml }}
         clickhouse_test_udf: >-
           {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/udf_item.yml') | from_yaml }}
         clickhouse_test_handlers: >-
@@ -55,6 +57,19 @@
           - clickhouse_test_vars._clickhouse_udf_executable_owner == 'root'
           - clickhouse_test_vars._clickhouse_udf_executable_group == 'clickhouse'
           - clickhouse_test_vars._clickhouse_udf_manage_file_ownership
+          - >-
+            '_clickhouse_user_scripts_dir'
+            in clickhouse_test_udf_lifecycle[1]['ansible.builtin.file'].path
+          - clickhouse_test_udf_lifecycle[1]['ansible.builtin.file'].state == 'directory'
+          - >-
+            '_clickhouse_user if _clickhouse_udf_manage_file_ownership else omit'
+            in clickhouse_test_udf_lifecycle[1]['ansible.builtin.file'].owner
+          - >-
+            '_clickhouse_group if _clickhouse_udf_manage_file_ownership else omit'
+            in clickhouse_test_udf_lifecycle[1]['ansible.builtin.file'].group
+          - clickhouse_test_udf_lifecycle[1]['ansible.builtin.file'].mode == '0750'
+          - "'ansible.builtin.include_tasks' in clickhouse_test_udf_lifecycle[3]"
+          - clickhouse_test_udf_lifecycle[3]['ansible.builtin.include_tasks'] == 'udf_item.yml'
           - "clickhouse_test_sources | regex_findall('state: absent') | length == 1"
           - "'/etc/clickhouse-server/config.xml' not in (clickhouse_test_server | to_json)"
           - clickhouse_test_server[0].no_log == true

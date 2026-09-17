@@ -59,7 +59,6 @@
           loop:
             - "{{ clickhouse_test_udf_root.path }}/source/nested"
             - "{{ clickhouse_test_udf_root.path }}/cache"
-            - "{{ clickhouse_test_udf_root.path }}/user_scripts"
             - "{{ clickhouse_test_udf_root.path }}/config"
           loop_control:
             loop_var: clickhouse_test_fixture_dir
@@ -121,18 +120,26 @@
             _clickhouse_udf_executable_group: "{{ lookup('ansible.builtin.pipe', 'id -gn') }}"
             _clickhouse_udf_cache_owner: "{{ clickhouse_test_udf_root.owner }}"
             _clickhouse_udf_cache_group: "{{ lookup('ansible.builtin.pipe', 'id -gn') }}"
+            _clickhouse_user: "{{ clickhouse_test_udf_root.owner }}"
             _clickhouse_group: "{{ lookup('ansible.builtin.pipe', 'id -gn') }}"
             _clickhouse_udf_manage_file_ownership: false
 
         - name: Record first executable UDF change state
           ansible.builtin.set_fact:
             clickhouse_test_udf_first_changed: "{{ _clickhouse_udfs_changed }}"
+            clickhouse_test_udf_directory_first_changed: >-
+              {{ _clickhouse_user_scripts_directory.changed }}
 
         - name: Install synthetic executable UDFs second pass
           ansible.builtin.include_role:
             name: clickhouse
             tasks_from: udf
           vars: *udf_test_internal_vars
+
+        - name: Inspect ClickHouse executable UDF directory
+          ansible.builtin.stat:
+            path: "{{ clickhouse_test_udf_root.path }}/user_scripts"
+          register: clickhouse_test_udf_directory
 
         - name: Inspect installed synthetic executable UDFs
           ansible.builtin.stat:
@@ -159,7 +166,14 @@
           ansible.builtin.assert:
             that:
               - clickhouse_test_udf_first_changed
+              - clickhouse_test_udf_directory_first_changed
               - not _clickhouse_udfs_changed
+              - not _clickhouse_user_scripts_directory.changed
+              - clickhouse_test_udf_directory.stat.exists
+              - clickhouse_test_udf_directory.stat.isdir
+              - clickhouse_test_udf_directory.stat.pw_name == clickhouse_test_udf_root.owner
+              - clickhouse_test_udf_directory.stat.gr_name == lookup('ansible.builtin.pipe', 'id -gn')
+              - clickhouse_test_udf_directory.stat.mode == '0750'
               - clickhouse_test_installed_udfs.results | selectattr('stat.exists') | list | length == 2
               - clickhouse_test_installed_udfs.results | map(attribute='stat.mode') | unique | list == ['0750']
               - >-

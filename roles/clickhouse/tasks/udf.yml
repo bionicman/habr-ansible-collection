@@ -9,6 +9,17 @@
       {{ _clickhouse_udf_cache_group if _clickhouse_udf_manage_file_ownership else omit }}
     mode: "0755"
 
+- name: Create ClickHouse executable UDF directory
+  ansible.builtin.file:
+    path: "{{ _clickhouse_user_scripts_dir }}"
+    state: directory
+    owner: >-
+      {{ _clickhouse_user if _clickhouse_udf_manage_file_ownership else omit }}
+    group: >-
+      {{ _clickhouse_group if _clickhouse_udf_manage_file_ownership else omit }}
+    mode: "0750"
+  register: _clickhouse_user_scripts_directory
+
 - name: Initialize ClickHouse executable UDF change state
   ansible.builtin.set_fact:
     _clickhouse_udfs_changed: false

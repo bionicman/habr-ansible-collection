@@ -137,6 +137,9 @@ requested safe relative member into a temporary directory, and installs it as
 ownership and mode `0750`. A state marker includes the artifact checksum,
 member, destination name, and installed executable checksum, so an unchanged
 run does not extract or install again and local executable drift is repaired.
+When executable UDFs are declared, the role creates and manages
+`/var/lib/clickhouse/user_scripts` as `clickhouse:clickhouse` mode `0750`
+before installing their binaries.
 
 Function documents are written beside the package main config as
 `/etc/clickhouse-server/90-habr-clickhouse-<name>_function.yaml`. This matches
