@@ -1,0 +1,39 @@
+---
+- name: Initialize rejection result for {{ signoz_invalid_case.name }}
+  ansible.builtin.set_fact:
+    signoz_invalid_rejected: false
+    signoz_invalid_effective: >-
+      {{ signoz_test_base | combine(signoz_invalid_case.overrides, recursive=false) }}
+
+- name: Reject invalid contract for {{ signoz_invalid_case.name }}
+  block:
+    - name: Validate invalid contract for {{ signoz_invalid_case.name }}
+      ansible.builtin.include_role:
+        name: signoz
+        tasks_from: validate
+      vars:
+        signoz_version: "{{ signoz_invalid_effective.signoz_version }}"
+        signoz_collector_version: "{{ signoz_invalid_effective.signoz_collector_version }}"
+        signoz_artifact: "{{ signoz_invalid_effective.signoz_artifact }}"
+        signoz_collector_artifact: "{{ signoz_invalid_effective.signoz_collector_artifact }}"
+        signoz_postgres_dsn: "{{ signoz_invalid_effective.signoz_postgres_dsn }}"
+        signoz_clickhouse_dsn: "{{ signoz_invalid_effective.signoz_clickhouse_dsn }}"
+        signoz_clickhouse_cluster: "{{ signoz_invalid_effective.signoz_clickhouse_cluster }}"
+        signoz_jwt_secret: "{{ signoz_invalid_effective.signoz_jwt_secret }}"
+        signoz_core_environment: "{{ signoz_invalid_effective.signoz_core_environment }}"
+        signoz_collector_config: "{{ signoz_invalid_effective.signoz_collector_config }}"
+        signoz_collector_manager_config: "{{ signoz_invalid_effective.signoz_collector_manager_config }}"
+        signoz_collector_environment: "{{ signoz_invalid_effective.signoz_collector_environment }}"
+        signoz_install_root: "{{ signoz_invalid_effective.signoz_install_root }}"
+        signoz_collector_install_root: "{{ signoz_invalid_effective.signoz_collector_install_root }}"
+        signoz_migration_apply_timeout: "{{ signoz_invalid_effective.signoz_migration_apply_timeout }}"
+  rescue:
+    - name: Record rejection for {{ signoz_invalid_case.name }}
+      ansible.builtin.set_fact:
+        signoz_invalid_rejected: true
+
+- name: Verify rejection for {{ signoz_invalid_case.name }}
+  ansible.builtin.assert:
+    that:
+      - signoz_invalid_rejected
+    quiet: true

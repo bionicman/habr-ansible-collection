@@ -1,0 +1,19 @@
+[Unit]
+Description=SigNoz Core and UI
+Documentation=https://signoz.io/docs/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ _signoz_user }}
+Group={{ _signoz_group }}
+WorkingDirectory={{ signoz_install_root }}/current
+EnvironmentFile={{ signoz_environment_file }}
+ExecStart={{ signoz_install_root }}/current/bin/signoz server
+KillMode=mixed
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

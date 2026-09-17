@@ -1,0 +1,48 @@
+---
+# Exact product versions are mandatory consumer inputs.
+signoz_version: ""
+signoz_collector_version: ""
+
+signoz_artifact: {}
+signoz_collector_artifact: {}
+
+signoz_install_root: "/opt/signoz"
+signoz_collector_install_root: "/opt/signoz-ingester"
+
+signoz_postgres_dsn: ""
+signoz_clickhouse_dsn: ""
+signoz_clickhouse_cluster: ""
+signoz_clickhouse_replication: true
+signoz_jwt_secret: ""
+
+signoz_core_environment: {}
+signoz_collector_config: {}
+signoz_collector_manager_config: {}
+signoz_collector_environment: {}
+
+signoz_config_dir: "/etc/signoz"
+signoz_environment_file: "{{ signoz_config_dir }}/signoz.env"
+signoz_collector_config_dir: "/etc/signoz-ingester"
+signoz_collector_config_file: "{{ signoz_collector_config_dir }}/config.yaml"
+signoz_collector_manager_config_file: "{{ signoz_collector_config_dir }}/manager.yaml"
+signoz_collector_environment_file: "{{ signoz_collector_config_dir }}/signoz-ingester.env"
+
+signoz_state_dir: "/var/lib/signoz"
+signoz_collector_state_dir: "/var/lib/signoz-ingester"
+signoz_collector_copy_path: "{{ signoz_collector_state_dir }}/collector-config.yaml"
+signoz_artifact_cache_dir: "/var/cache/signoz"
+
+signoz_core_readiness:
+  url: "http://127.0.0.1:8080/api/v1/health"
+  retries: 12
+  delay: 5
+
+signoz_collector_readiness:
+  url: "http://127.0.0.1:13133/"
+  retries: 12
+  delay: 5
+  content_regex: "(?i)(server available|ok|healthy)"
+
+signoz_migration_ready_retries: 12
+signoz_migration_ready_delay: 5
+signoz_migration_apply_timeout: "10m"
