@@ -1,0 +1,134 @@
+---
+- name: Inspect parents of configured SigNoz installation roots
+  ansible.builtin.stat:
+    path: "{{ item | dirname }}"
+  loop:
+    - "{{ signoz_install_root }}"
+    - "{{ signoz_collector_install_root }}"
+  loop_control:
+    label: "{{ item | dirname }}"
+  register: _signoz_install_parent_stats
+  check_mode: false
+
+- name: Require existing installation-root parents
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.isdir
+    fail_msg: >-
+      Parent {{ item.item | dirname }} must already exist and be a directory.
+      The role owns the configured installation root, not its parent.
+    quiet: true
+  loop: "{{ _signoz_install_parent_stats.results }}"
+  loop_control:
+    label: "{{ item.item | dirname }}"
+
+- name: Create SigNoz system group
+  ansible.builtin.group:
+    name: "{{ _signoz_group }}"
+    system: true
+  become: true
+
+- name: Create SigNoz system user
+  ansible.builtin.user:
+    name: "{{ _signoz_user }}"
+    group: "{{ _signoz_group }}"
+    system: true
+    shell: "/usr/sbin/nologin"
+    create_home: false
+    home: "{{ signoz_state_dir }}"
+  become: true
+  when: not ansible_check_mode
+
+- name: Report pending SigNoz system user in check mode
+  ansible.builtin.debug:
+    msg: "The signoz system user will be created during a normal run."
+  changed_when: true
+  when: ansible_check_mode
+
+- name: Create SigNoz installation roots
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: "{{ _signoz_group }}"
+    mode: "0755"
+  loop:
+    - "{{ signoz_install_root }}"
+    - "{{ signoz_collector_install_root }}"
+  loop_control:
+    label: "{{ item }}"
+  become: true
+  when: not ansible_check_mode
+
+- name: Create SigNoz release directories
+  ansible.builtin.file:
+    path: "{{ item }}/releases"
+    state: directory
+    owner: root
+    group: "{{ _signoz_group }}"
+    mode: "0755"
+  loop:
+    - "{{ signoz_install_root }}"
+    - "{{ signoz_collector_install_root }}"
+  loop_control:
+    label: "{{ item }}/releases"
+  become: true
+  when: not ansible_check_mode
+
+- name: Create SigNoz configuration and state directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ signoz_config_dir }}"
+      owner: root
+      group: "{{ _signoz_group }}"
+      mode: "0750"
+    - path: "{{ signoz_collector_config_dir }}"
+      owner: root
+      group: "{{ _signoz_group }}"
+      mode: "0750"
+    - path: "{{ signoz_state_dir }}"
+      owner: "{{ _signoz_user }}"
+      group: "{{ _signoz_group }}"
+      mode: "0750"
+    - path: "{{ signoz_collector_state_dir }}"
+      owner: "{{ _signoz_user }}"
+      group: "{{ _signoz_group }}"
+      mode: "0750"
+    - path: "{{ signoz_artifact_cache_dir }}"
+      owner: root
+      group: root
+      mode: "0755"
+  loop_control:
+    label: "{{ item.path }}"
+  become: true
+  when: not ansible_check_mode
+
+- name: Report pending SigNoz directory creation in check mode
+  ansible.builtin.debug:
+    msg: "SigNoz installation, configuration, cache, and state directories will be created."
+  changed_when: true
+  when: ansible_check_mode
+
+- name: Verify runtime account can traverse configured installation paths
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/test
+      - -x
+      - "{{ item }}"
+  loop:
+    - "{{ signoz_install_root | dirname }}"
+    - "{{ signoz_install_root }}"
+    - "{{ signoz_collector_install_root | dirname }}"
+    - "{{ signoz_collector_install_root }}"
+  loop_control:
+    label: "{{ item }}"
+  become: true
+  become_user: "{{ _signoz_user }}"
+  changed_when: false
+  when: not ansible_check_mode

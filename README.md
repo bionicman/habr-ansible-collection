@@ -53,6 +53,7 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `python_venv`: Creates application Python virtual environments with pinned dependencies.
 - `qdrant`: Installs a pinned Qdrant Debian package and manages a standalone service.
 - `redis`: Installs Redis Server and optional Sentinel without replacing package defaults.
+- `signoz`: Installs pinned SigNoz Community Core and Collector archives as ordered native systemd services.
 - `ssh_authorized_keys`: Manages SSH public keys through catalogs, groups and per-user contracts.
 - `systemd_logind`: Manages `systemd-logind` configuration and user lingering.
 - `systemd_unit`: Declarative lifecycle management for one system or user unit.

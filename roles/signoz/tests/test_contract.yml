@@ -1,0 +1,112 @@
+---
+- name: Test SigNoz role contract
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_facts:
+      distribution: Ubuntu
+      distribution_release: noble
+      architecture: x86_64
+    signoz_test_base:
+      signoz_version: "0.141.1"
+      signoz_collector_version: "0.144.9"
+      signoz_artifact:
+        url: "https://example.invalid/signoz_linux_amd64.tar.gz"
+        checksum: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      signoz_collector_artifact:
+        url: "https://example.invalid/signoz-otel-collector_linux_amd64.tar.gz"
+        checksum: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      signoz_postgres_dsn: "postgres://signoz:secret@postgres/signoz"
+      signoz_clickhouse_dsn: "tcp://signoz:secret@clickhouse:9000"
+      signoz_clickhouse_cluster: "cluster"
+      signoz_jwt_secret: "stable-test-secret"
+      signoz_core_environment: {}
+      signoz_collector_config:
+        receivers: {}
+        service:
+          pipelines: {}
+      signoz_collector_manager_config:
+        server_endpoint: "ws://127.0.0.1:4320/v1/opamp"
+      signoz_collector_environment: {}
+      signoz_install_root: "/opt/signoz"
+      signoz_collector_install_root: "/opt/signoz-ingester"
+      signoz_migration_apply_timeout: "10m"
+    signoz_invalid_cases:
+      - name: missing Core version
+        overrides: {signoz_version: ""}
+      - name: floating Core version
+        overrides: {signoz_version: "latest"}
+      - name: floating Collector version
+        overrides: {signoz_collector_version: "*"}
+      - name: missing Collector version
+        overrides: {signoz_collector_version: ""}
+      - name: missing Core artifact URL
+        overrides:
+          signoz_artifact:
+            checksum: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      - name: invalid Collector checksum
+        overrides:
+          signoz_collector_artifact:
+            url: "https://example.invalid/collector.tar.gz"
+            checksum: "SHA256:BAD"
+      - name: missing Collector artifact URL
+        overrides:
+          signoz_collector_artifact:
+            checksum: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      - name: empty PostgreSQL DSN
+        overrides: {signoz_postgres_dsn: ""}
+      - name: empty ClickHouse DSN
+        overrides: {signoz_clickhouse_dsn: ""}
+      - name: empty ClickHouse cluster
+        overrides: {signoz_clickhouse_cluster: ""}
+      - name: empty JWT secret
+        overrides: {signoz_jwt_secret: ""}
+      - name: invalid Collector config type
+        overrides: {signoz_collector_config: []}
+      - name: invalid Core environment type
+        overrides: {signoz_core_environment: []}
+      - name: invalid Collector environment type
+        overrides: {signoz_collector_environment: []}
+      - name: empty manager config
+        overrides: {signoz_collector_manager_config: {}}
+      - name: invalid installation root
+        overrides: {signoz_install_root: "/opt"}
+      - name: empty migration apply timeout
+        overrides: {signoz_migration_apply_timeout: ""}
+      - name: zero migration apply timeout
+        overrides: {signoz_migration_apply_timeout: "0s"}
+      - name: malformed migration apply timeout
+        overrides: {signoz_migration_apply_timeout: "abc"}
+      - name: unitless migration apply timeout
+        overrides: {signoz_migration_apply_timeout: "10"}
+      - name: negative migration apply timeout
+        overrides: {signoz_migration_apply_timeout: "-1m"}
+  tasks:
+    - name: Validate accepted SigNoz contract
+      ansible.builtin.include_role:
+        name: signoz
+        tasks_from: validate
+      vars:
+        signoz_version: "{{ signoz_test_base.signoz_version }}"
+        signoz_collector_version: "{{ signoz_test_base.signoz_collector_version }}"
+        signoz_artifact: "{{ signoz_test_base.signoz_artifact }}"
+        signoz_collector_artifact: "{{ signoz_test_base.signoz_collector_artifact }}"
+        signoz_postgres_dsn: "{{ signoz_test_base.signoz_postgres_dsn }}"
+        signoz_clickhouse_dsn: "{{ signoz_test_base.signoz_clickhouse_dsn }}"
+        signoz_clickhouse_cluster: "{{ signoz_test_base.signoz_clickhouse_cluster }}"
+        signoz_jwt_secret: "{{ signoz_test_base.signoz_jwt_secret }}"
+        signoz_core_environment: "{{ signoz_test_base.signoz_core_environment }}"
+        signoz_collector_config: "{{ signoz_test_base.signoz_collector_config }}"
+        signoz_collector_manager_config: "{{ signoz_test_base.signoz_collector_manager_config }}"
+        signoz_collector_environment: "{{ signoz_test_base.signoz_collector_environment }}"
+        signoz_install_root: "{{ signoz_test_base.signoz_install_root }}"
+        signoz_collector_install_root: "{{ signoz_test_base.signoz_collector_install_root }}"
+        signoz_migration_apply_timeout: "{{ signoz_test_base.signoz_migration_apply_timeout }}"
+
+    - name: Exercise rejected SigNoz contracts
+      ansible.builtin.include_tasks: reject_contract.yml
+      loop: "{{ signoz_invalid_cases }}"
+      loop_control:
+        loop_var: signoz_invalid_case
+        label: "{{ signoz_invalid_case.name }}"

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+- `signoz`: Install checksum-pinned SigNoz Core/UI and SigNoz OTel Collector
+  release trees, manage native systemd services and configuration, and order
+  upstream ClickHouse migrations for fresh and same-version convergence.
+
 ## [3.0.0] - 2026-09-10
 
 ### Breaking Changes

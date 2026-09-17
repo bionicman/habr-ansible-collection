@@ -1,0 +1,14 @@
+---
+galaxy_info:
+  role_name: signoz
+  author: Habr Team <servers@habr.team>
+  description: Install SigNoz Community as native systemd services
+  company: Habr
+  issue_tracker_url: https://github.com/habralab/habr-ansible-collection/issues
+  license: MIT
+  min_ansible_version: "2.16.0"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+dependencies: []

@@ -1,0 +1,264 @@
+---
+- name: Test SigNoz archive lifecycle
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Create synthetic archive workspace
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: habr-signoz-archive-
+      register: signoz_test_workspace
+
+    - name: Resolve test account
+      ansible.builtin.command:
+        argv: [id, "{{ item }}"]
+      loop:
+        - -un
+        - -gn
+      register: signoz_test_identity
+      changed_when: false
+
+    - name: Initialize synthetic archive paths
+      ansible.builtin.set_fact:
+        signoz_artifact_cache_dir: "{{ signoz_test_workspace.path }}/cache"
+        signoz_test_owner: "{{ signoz_test_identity.results[0].stdout }}"
+        signoz_test_group: "{{ signoz_test_identity.results[1].stdout }}"
+        signoz_test_core_root: "{{ signoz_test_workspace.path }}/home/web/signoz"
+        signoz_test_collector_root: "{{ signoz_test_workspace.path }}/home/web/signoz-ingester"
+        signoz_test_core_fixture: "{{ signoz_test_workspace.path }}/fixtures/signoz_linux_amd64"
+        signoz_test_collector_fixture: >-
+          {{ signoz_test_workspace.path }}/fixtures/signoz-otel-collector_linux_amd64
+
+    - name: Create synthetic release directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ signoz_artifact_cache_dir }}"
+        - "{{ signoz_test_core_root }}/releases"
+        - "{{ signoz_test_collector_root }}/releases"
+        - "{{ signoz_test_core_fixture }}/bin"
+        - "{{ signoz_test_core_fixture }}/web"
+        - "{{ signoz_test_core_fixture }}/templates"
+        - "{{ signoz_test_collector_fixture }}/bin"
+
+    - name: Create synthetic release executables
+      ansible.builtin.copy:
+        dest: "{{ item }}"
+        content: "#!/bin/sh\nexit 0\n"
+        mode: "0755"
+      loop:
+        - "{{ signoz_test_core_fixture }}/bin/signoz"
+        - "{{ signoz_test_collector_fixture }}/bin/signoz-otel-collector"
+
+    - name: Build synthetic Core archive
+      ansible.builtin.command:
+        argv:
+          - tar
+          - -czf
+          - "{{ signoz_test_workspace.path }}/core.tar.gz"
+          - -C
+          - "{{ signoz_test_workspace.path }}/fixtures"
+          - signoz_linux_amd64
+      changed_when: true
+
+    - name: Build synthetic Collector archive
+      ansible.builtin.command:
+        argv:
+          - tar
+          - -czf
+          - "{{ signoz_test_workspace.path }}/collector.tar.gz"
+          - -C
+          - "{{ signoz_test_workspace.path }}/fixtures"
+          - signoz-otel-collector_linux_amd64
+      changed_when: true
+
+    - name: Calculate synthetic archive checksums
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        checksum_algorithm: sha256
+      loop:
+        - "{{ signoz_test_workspace.path }}/core.tar.gz"
+        - "{{ signoz_test_workspace.path }}/collector.tar.gz"
+      register: signoz_test_archives
+
+    - name: Install synthetic Core release
+      ansible.builtin.include_role:
+        name: signoz
+        tasks_from: release
+      vars:
+        _signoz_group: "{{ signoz_test_group }}"
+        _signoz_core_release_changed: false
+        _signoz_release_become: false
+        _signoz_release_owner: "{{ signoz_test_owner }}"
+        _signoz_release_group: "{{ signoz_test_group }}"
+        _signoz_release_archive_path: "{{ signoz_artifact_cache_dir }}/core-test.tar.gz"
+        _signoz_release:
+          component: core
+          version: "0.141.1"
+          artifact:
+            url: "file://{{ signoz_test_workspace.path }}/core.tar.gz"
+            checksum: "sha256:{{ signoz_test_archives.results[0].stat.checksum }}"
+          install_root: "{{ signoz_test_core_root }}"
+          changed_fact: _signoz_core_release_changed
+          expected_tree:
+            - {path: bin/signoz, kind: file, executable: true}
+            - {path: web, kind: directory}
+            - {path: templates, kind: directory}
+
+    - name: Install synthetic Collector release
+      ansible.builtin.include_role:
+        name: signoz
+        tasks_from: release
+      vars:
+        _signoz_group: "{{ signoz_test_group }}"
+        _signoz_collector_release_changed: false
+        _signoz_release_become: false
+        _signoz_release_owner: "{{ signoz_test_owner }}"
+        _signoz_release_group: "{{ signoz_test_group }}"
+        _signoz_release_archive_path: "{{ signoz_artifact_cache_dir }}/collector-test.tar.gz"
+        _signoz_release:
+          component: collector
+          version: "0.144.9"
+          artifact:
+            url: "file://{{ signoz_test_workspace.path }}/collector.tar.gz"
+            checksum: "sha256:{{ signoz_test_archives.results[1].stat.checksum }}"
+          install_root: "{{ signoz_test_collector_root }}"
+          changed_fact: _signoz_collector_release_changed
+          expected_tree:
+            - {path: bin/signoz-otel-collector, kind: file, executable: true}
+
+    - name: Inspect synthetic releases
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        follow: false
+      loop:
+        - "{{ signoz_test_core_root }}/releases/0.141.1/.ansible-release"
+        - "{{ signoz_test_core_root }}/current"
+        - "{{ signoz_test_collector_root }}/releases/0.144.9/.ansible-release"
+        - "{{ signoz_test_collector_root }}/current"
+      register: signoz_test_release_stats
+
+    - name: Verify synthetic release publication
+      ansible.builtin.assert:
+        that:
+          - signoz_test_release_stats.results[0].stat.isreg
+          - signoz_test_release_stats.results[1].stat.islnk
+          - signoz_test_release_stats.results[2].stat.isreg
+          - signoz_test_release_stats.results[3].stat.islnk
+          - signoz_test_release_stats.results[1].stat.lnk_target == 'releases/0.141.1'
+          - signoz_test_release_stats.results[3].stat.lnk_target == 'releases/0.144.9'
+        quiet: true
+
+    - name: Reset Core release change result
+      ansible.builtin.set_fact:
+        _signoz_core_release_changed: false
+
+    - name: Converge same synthetic Core release again
+      ansible.builtin.include_role:
+        name: signoz
+        tasks_from: release
+      vars:
+        _signoz_group: "{{ signoz_test_group }}"
+        _signoz_release_become: false
+        _signoz_release_owner: "{{ signoz_test_owner }}"
+        _signoz_release_group: "{{ signoz_test_group }}"
+        _signoz_release_archive_path: "{{ signoz_artifact_cache_dir }}/core-test.tar.gz"
+        _signoz_release:
+          component: core
+          version: "0.141.1"
+          artifact:
+            url: "file://{{ signoz_test_workspace.path }}/core.tar.gz"
+            checksum: "sha256:{{ signoz_test_archives.results[0].stat.checksum }}"
+          install_root: "{{ signoz_test_core_root }}"
+          changed_fact: _signoz_core_release_changed
+          expected_tree:
+            - {path: bin/signoz, kind: file, executable: true}
+            - {path: web, kind: directory}
+            - {path: templates, kind: directory}
+
+    - name: Verify same release convergence is unchanged
+      ansible.builtin.assert:
+        that:
+          - not _signoz_core_release_changed
+        quiet: true
+
+    - name: Initialize checksum conflict result
+      ansible.builtin.set_fact:
+        signoz_checksum_conflict_rejected: false
+
+    - name: Reject managed checksum conflict
+      block:
+        - name: Attempt managed Core checksum conflict
+          ansible.builtin.include_role:
+            name: signoz
+            tasks_from: release
+          vars:
+            _signoz_group: "{{ signoz_test_group }}"
+            _signoz_release_become: false
+            _signoz_release_owner: "{{ signoz_test_owner }}"
+            _signoz_release_group: "{{ signoz_test_group }}"
+            _signoz_release_archive_path: "{{ signoz_artifact_cache_dir }}/core-conflict.tar.gz"
+            _signoz_release:
+              component: core
+              version: "0.141.1"
+              artifact:
+                url: "file://{{ signoz_test_workspace.path }}/core.tar.gz"
+                checksum: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+              install_root: "{{ signoz_test_core_root }}"
+              changed_fact: _signoz_core_release_changed
+              expected_tree: []
+      rescue:
+        - name: Record managed checksum conflict rejection
+          ansible.builtin.set_fact:
+            signoz_checksum_conflict_rejected: true
+
+    - name: Verify managed checksum conflict rejection
+      ansible.builtin.assert:
+        that:
+          - signoz_checksum_conflict_rejected
+        quiet: true
+
+    - name: Initialize version transition result
+      ansible.builtin.set_fact:
+        signoz_version_transition_rejected: false
+
+    - name: Reject managed version transition
+      block:
+        - name: Attempt managed Core version transition
+          ansible.builtin.include_role:
+            name: signoz
+            tasks_from: release
+          vars:
+            _signoz_group: "{{ signoz_test_group }}"
+            _signoz_release_become: false
+            _signoz_release_owner: "{{ signoz_test_owner }}"
+            _signoz_release_group: "{{ signoz_test_group }}"
+            _signoz_release_archive_path: "{{ signoz_artifact_cache_dir }}/core-test.tar.gz"
+            _signoz_release:
+              component: core
+              version: "9.9.9"
+              artifact:
+                url: "file://{{ signoz_test_workspace.path }}/core.tar.gz"
+                checksum: "sha256:{{ signoz_test_archives.results[0].stat.checksum }}"
+              install_root: "{{ signoz_test_core_root }}"
+              changed_fact: _signoz_core_release_changed
+              expected_tree: []
+      rescue:
+        - name: Record managed version transition rejection
+          ansible.builtin.set_fact:
+            signoz_version_transition_rejected: true
+
+    - name: Verify managed version transition rejection
+      ansible.builtin.assert:
+        that:
+          - signoz_version_transition_rejected
+        quiet: true
+
+    - name: Remove synthetic archive workspace
+      ansible.builtin.file:
+        path: "{{ signoz_test_workspace.path }}"
+        state: absent
+      when: signoz_test_workspace.path is defined
