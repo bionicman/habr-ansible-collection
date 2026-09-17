@@ -1,0 +1,88 @@
+---
+- name: Validate SigNoz public contract
+  ansible.builtin.import_tasks: validate.yml
+  tags:
+    - signoz
+    - signoz_config
+    - signoz_install
+
+- name: Prepare SigNoz service account and filesystem
+  ansible.builtin.import_tasks: prepare.yml
+  tags:
+    - signoz
+    - signoz_install
+    - signoz_config
+
+- name: Initialize SigNoz component change state
+  ansible.builtin.set_fact:
+    _signoz_core_release_changed: false
+    _signoz_collector_release_changed: false
+    _signoz_core_config_changed: false
+    _signoz_collector_config_changed: false
+    _signoz_core_unit_changed: false
+    _signoz_collector_unit_changed: false
+    _signoz_release_archive_path: ""
+  tags:
+    - signoz
+
+- name: Install pinned SigNoz Core release
+  ansible.builtin.include_tasks: release.yml
+  vars:
+    _signoz_release_archive_path: "{{ signoz_artifact_cache_dir }}/core-{{ signoz_version }}-{{ signoz_artifact.checksum[7:19] }}.tar.gz"
+    _signoz_release:
+      component: "core"
+      version: "{{ signoz_version }}"
+      artifact: "{{ signoz_artifact }}"
+      install_root: "{{ signoz_install_root }}"
+      changed_fact: "_signoz_core_release_changed"
+      expected_tree:
+        - path: "bin/signoz"
+          kind: "file"
+          executable: true
+        - path: "web"
+          kind: "directory"
+        - path: "templates"
+          kind: "directory"
+  tags:
+    - signoz
+    - signoz_install
+
+- name: Install pinned SigNoz Collector release
+  ansible.builtin.include_tasks: release.yml
+  vars:
+    _signoz_release_archive_path: >-
+      {{ signoz_artifact_cache_dir ~ '/collector-' ~ signoz_collector_version
+         ~ '-' ~ signoz_collector_artifact.checksum[7:19] ~ '.tar.gz' }}
+    _signoz_release:
+      component: "collector"
+      version: "{{ signoz_collector_version }}"
+      artifact: "{{ signoz_collector_artifact }}"
+      install_root: "{{ signoz_collector_install_root }}"
+      changed_fact: "_signoz_collector_release_changed"
+      expected_tree:
+        - path: "bin/signoz-otel-collector"
+          kind: "file"
+          executable: true
+  tags:
+    - signoz
+    - signoz_install
+
+- name: Materialize SigNoz runtime configuration
+  ansible.builtin.import_tasks: config.yml
+  tags:
+    - signoz
+    - signoz_config
+
+- name: Materialize SigNoz systemd units
+  ansible.builtin.import_tasks: units.yml
+  tags:
+    - signoz
+    - signoz_service
+    - systemd
+
+- name: Run SigNoz migration and service lifecycle
+  ansible.builtin.import_tasks: lifecycle.yml
+  tags:
+    - signoz
+    - signoz_migrations
+    - signoz_service

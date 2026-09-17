@@ -1,0 +1,96 @@
+---
+- name: Build effective SigNoz runtime environments
+  ansible.builtin.set_fact:
+    _signoz_core_effective_environment: >-
+      {{ _signoz_core_managed_environment | combine(signoz_core_environment) }}
+    _signoz_collector_effective_environment: >-
+      {{ _signoz_collector_managed_environment | combine(signoz_collector_environment) }}
+  no_log: true
+
+- name: Inspect SigNoz configuration directories
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ signoz_config_dir }}"
+    - "{{ signoz_collector_config_dir }}"
+  loop_control:
+    label: "{{ item }}"
+  register: _signoz_config_dir_stats
+  check_mode: false
+
+- name: Render SigNoz Core environment file
+  ansible.builtin.template:
+    src: environment.j2
+    dest: "{{ signoz_environment_file }}"
+    owner: root
+    group: "{{ _signoz_group }}"
+    mode: "0640"
+  vars:
+    _signoz_environment: "{{ _signoz_core_effective_environment }}"
+  register: _signoz_core_environment_result
+  become: true
+  no_log: true
+  when:
+    - not ansible_check_mode or _signoz_config_dir_stats.results[0].stat.exists
+
+- name: Render SigNoz Collector environment file
+  ansible.builtin.template:
+    src: environment.j2
+    dest: "{{ signoz_collector_environment_file }}"
+    owner: root
+    group: "{{ _signoz_group }}"
+    mode: "0640"
+  vars:
+    _signoz_environment: "{{ _signoz_collector_effective_environment }}"
+  register: _signoz_collector_environment_result
+  become: true
+  no_log: true
+  when:
+    - not ansible_check_mode or _signoz_config_dir_stats.results[1].stat.exists
+
+- name: Render SigNoz Collector native configuration
+  ansible.builtin.template:
+    src: collector-config.yaml.j2
+    dest: "{{ signoz_collector_config_file }}"
+    owner: root
+    group: "{{ _signoz_group }}"
+    mode: "0640"
+  register: _signoz_collector_config_result
+  become: true
+  no_log: true
+  when:
+    - not ansible_check_mode or _signoz_config_dir_stats.results[1].stat.exists
+
+- name: Render SigNoz Collector manager configuration
+  ansible.builtin.template:
+    src: collector-manager.yaml.j2
+    dest: "{{ signoz_collector_manager_config_file }}"
+    owner: root
+    group: "{{ _signoz_group }}"
+    mode: "0640"
+  register: _signoz_collector_manager_config_result
+  become: true
+  no_log: true
+  when:
+    - not ansible_check_mode or _signoz_config_dir_stats.results[1].stat.exists
+
+- name: Predict SigNoz configuration materialization in fresh-host check mode
+  ansible.builtin.debug:
+    msg: "SigNoz environment and Collector configuration files will be materialized."
+  changed_when: true
+  when:
+    - ansible_check_mode
+    - >-
+      not _signoz_config_dir_stats.results[0].stat.exists or
+      not _signoz_config_dir_stats.results[1].stat.exists
+
+- name: Record isolated SigNoz configuration changes
+  ansible.builtin.set_fact:
+    _signoz_core_config_changed: >-
+      {{ _signoz_core_environment_result.changed | default(ansible_check_mode and
+         not _signoz_config_dir_stats.results[0].stat.exists) }}
+    _signoz_collector_config_changed: >-
+      {{ (_signoz_collector_environment_result.changed | default(false)) or
+         (_signoz_collector_config_result.changed | default(false)) or
+         (_signoz_collector_manager_config_result.changed | default(false)) or
+         (ansible_check_mode and not _signoz_config_dir_stats.results[1].stat.exists) }}

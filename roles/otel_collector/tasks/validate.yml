@@ -1,0 +1,95 @@
+---
+- name: Validate OpenTelemetry Collector base contract
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Ubuntu'
+      - ansible_facts['distribution_release'] in _otel_collector_supported_releases
+      - otel_collector_version is string
+      - otel_collector_version is match('^[0-9]+[.][0-9]+[.][0-9]+$')
+      - otel_collector_package is mapping
+      - otel_collector_package | length == 3
+      - >-
+        otel_collector_package.keys()
+        | difference(_otel_collector_package_keys)
+        | length == 0
+      - "'url' in otel_collector_package"
+      - "'checksum' in otel_collector_package"
+      - "'filename' in otel_collector_package"
+      - otel_collector_config is mapping
+      - otel_collector_config | length > 0
+      - otel_collector_environment is mapping
+      - otel_collector_state_directories is sequence
+      - otel_collector_state_directories is not string
+      - otel_collector_service_enabled is boolean
+      - otel_collector_service_state in ['started', 'stopped']
+    fail_msg: >-
+      otel_collector requires Ubuntu 24.04, an explicit semantic version,
+      exactly one verified package mapping, a non-empty native Collector
+      configuration mapping, a runtime environment mapping, a state-directory
+      list, and valid service lifecycle values.
+    quiet: true
+
+- name: Validate official OpenTelemetry Collector package artifact
+  ansible.builtin.assert:
+    that:
+      - otel_collector_package.url is string
+      - otel_collector_package.url is match('^[A-Za-z][A-Za-z0-9+.-]*://.+')
+      - otel_collector_package.checksum is string
+      - otel_collector_package.checksum is match('^sha256:[0-9a-f]{64}$')
+      - otel_collector_package.filename is string
+      - >-
+        otel_collector_package.filename is match(
+          '^otelcol-contrib_' ~ (otel_collector_version | regex_escape)
+          ~ '_linux_[A-Za-z0-9]+[.]deb$'
+        )
+    fail_msg: >-
+      otel_collector_package must provide a non-empty source URL, the expected
+      versioned otelcol-contrib Linux .deb filename, and a lowercase SHA-256
+      checksum. The URL may reference the upstream release or an internal
+      mirror containing the identical artifact.
+    quiet: true
+
+- name: Validate OpenTelemetry Collector environment entries
+  ansible.builtin.assert:
+    that:
+      - _otel_collector_environment_entry.key is string
+      - _otel_collector_environment_entry.key is match('^[A-Za-z_][A-Za-z0-9_]*$')
+      - _otel_collector_environment_entry.key != 'OTELCOL_OPTIONS'
+      - _otel_collector_environment_entry.value is string
+      - _otel_collector_environment_entry.value | regex_search('[\r\n]') is none
+    fail_msg: >-
+      Environment keys must be valid names other than reserved OTELCOL_OPTIONS;
+      values must be single-line strings.
+    quiet: true
+  loop: "{{ otel_collector_environment | dict2items }}"
+  loop_control:
+    loop_var: _otel_collector_environment_entry
+    label: "{{ _otel_collector_environment_entry.key }}"
+  no_log: true
+
+- name: Validate OpenTelemetry Collector state directory entries
+  ansible.builtin.assert:
+    that:
+      - _otel_collector_directory is mapping
+      - >-
+        _otel_collector_directory.keys()
+        | difference(_otel_collector_directory_keys)
+        | length == 0
+      - _otel_collector_directory | length == 4
+      - _otel_collector_directory.path is string
+      - _otel_collector_directory.path is match('^/[^\r\n]+')
+      - _otel_collector_directory.path != '/'
+      - _otel_collector_directory.owner is string
+      - _otel_collector_directory.owner | length > 0
+      - _otel_collector_directory.group is string
+      - _otel_collector_directory.group | length > 0
+      - _otel_collector_directory.mode is string
+      - _otel_collector_directory.mode is match('^0?[0-7]{3,4}$')
+    fail_msg: >-
+      Each state directory must define exactly path, owner, group, and an octal
+      string mode; path must be absolute and may not be the filesystem root.
+    quiet: true
+  loop: "{{ otel_collector_state_directories }}"
+  loop_control:
+    loop_var: _otel_collector_directory
+    label: "{{ _otel_collector_directory.path | default('invalid directory') }}"

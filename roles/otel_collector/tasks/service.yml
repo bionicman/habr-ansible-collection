@@ -1,0 +1,23 @@
+---
+- name: Inspect upstream OpenTelemetry Collector systemd unit
+  ansible.builtin.stat:
+    path: "/lib/systemd/system/{{ _otel_collector_service_name }}"
+  register: _otel_collector_service_unit
+  check_mode: false
+
+- name: Require upstream OpenTelemetry Collector systemd unit
+  ansible.builtin.assert:
+    that:
+      - _otel_collector_service_unit.stat.exists
+      - _otel_collector_service_unit.stat.isreg
+    fail_msg: >-
+      The official package did not provide
+      /lib/systemd/system/{{ _otel_collector_service_name }}.
+  when: not ansible_check_mode
+
+- name: Converge upstream OpenTelemetry Collector service lifecycle
+  ansible.builtin.systemd_service:
+    name: "{{ _otel_collector_service_name }}"
+    enabled: "{{ otel_collector_service_enabled }}"
+    state: "{{ otel_collector_service_state }}"
+  when: _otel_collector_service_unit.stat.exists

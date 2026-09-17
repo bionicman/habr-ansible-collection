@@ -1,0 +1,26 @@
+---
+_signoz_user: "signoz"
+_signoz_group: "signoz"
+
+_signoz_supported_architectures:
+  x86_64: "amd64"
+
+_signoz_core_managed_environment:
+  SIGNOZ_SQLSTORE_PROVIDER: "postgres"
+  SIGNOZ_SQLSTORE_POSTGRES_DSN: "{{ signoz_postgres_dsn }}"
+  SIGNOZ_TELEMETRYSTORE_PROVIDER: "clickhouse"
+  SIGNOZ_TELEMETRYSTORE_CLICKHOUSE_DSN: "{{ signoz_clickhouse_dsn }}"
+  SIGNOZ_TELEMETRYSTORE_CLICKHOUSE_CLUSTER: "{{ signoz_clickhouse_cluster }}"
+  SIGNOZ_TOKENIZER_JWT_SECRET: "{{ signoz_jwt_secret }}"
+  SIGNOZ_WEB_ENABLED: "true"
+  SIGNOZ_WEB_DIRECTORY: "{{ signoz_install_root }}/current/web"
+  SIGNOZ_ALERTMANAGER_PROVIDER: "signoz"
+  SIGNOZ_ALERTMANAGER_SIGNOZ_TEMPLATES_0: "{{ signoz_install_root }}/current/templates/alertmanager/*.gotmpl"
+  SIGNOZ_EMAILING_TEMPLATES_DIRECTORY: "{{ signoz_install_root }}/current/templates/email"
+  INVITE_EMAIL_TEMPLATE: "{{ signoz_install_root }}/current/templates/email/invitation.gotmpl"
+  SIGNOZ_PROMETHEUS_ACTIVE__QUERY__TRACKER_PATH: "{{ signoz_state_dir }}/active-query-tracker"
+
+_signoz_collector_managed_environment:
+  SIGNOZ_OTEL_COLLECTOR_CLICKHOUSE_DSN: "{{ signoz_clickhouse_dsn }}"
+  SIGNOZ_OTEL_COLLECTOR_CLICKHOUSE_CLUSTER: "{{ signoz_clickhouse_cluster }}"
+  SIGNOZ_OTEL_COLLECTOR_CLICKHOUSE_REPLICATION: "{{ signoz_clickhouse_replication | ternary('true', 'false') }}"

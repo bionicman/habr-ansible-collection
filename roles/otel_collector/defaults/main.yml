@@ -1,0 +1,23 @@
+---
+# Pinned official linux/amd64 artifact. Consumers may override the complete
+# package mapping with an identical artifact served by an internal mirror.
+otel_collector_version: "0.160.0"
+otel_collector_package:
+  url: >-
+    https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.160.0/otelcol-contrib_0.160.0_linux_amd64.deb
+  checksum: >-
+    sha256:44c03585187c19476f1d2fe65cbdc1c80a3f6d5bc9dadf457bec9e677c655934
+  filename: otelcol-contrib_0.160.0_linux_amd64.deb
+
+# Required native OpenTelemetry Collector configuration.
+otel_collector_config: {}
+
+# Runtime environment consumed by the upstream systemd unit.
+otel_collector_environment: {}
+
+# Optional additional state directories. The package already owns
+# /var/lib/otelcol-contrib.
+otel_collector_state_directories: []
+
+otel_collector_service_enabled: true
+otel_collector_service_state: started

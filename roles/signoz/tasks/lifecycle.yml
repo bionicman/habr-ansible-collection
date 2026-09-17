@@ -1,0 +1,141 @@
+---
+- name: Check SigNoz telemetry store migration readiness
+  ansible.builtin.command:
+    argv:
+      - "{{ signoz_collector_install_root }}/current/bin/signoz-otel-collector"
+      - migrate
+      - ready
+  environment: "{{ _signoz_collector_effective_environment }}"
+  register: _signoz_migrate_ready
+  changed_when: false
+  retries: "{{ signoz_migration_ready_retries }}"
+  delay: "{{ signoz_migration_ready_delay }}"
+  until: _signoz_migrate_ready.rc == 0
+  become: true
+  become_user: "{{ _signoz_user }}"
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Bootstrap SigNoz telemetry store migrations
+  ansible.builtin.command:
+    argv:
+      - "{{ signoz_collector_install_root }}/current/bin/signoz-otel-collector"
+      - migrate
+      - bootstrap
+  environment: "{{ _signoz_collector_effective_environment }}"
+  changed_when: false
+  become: true
+  become_user: "{{ _signoz_user }}"
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Apply synchronous SigNoz telemetry store migrations
+  ansible.builtin.command:
+    argv:
+      - "{{ signoz_collector_install_root }}/current/bin/signoz-otel-collector"
+      - migrate
+      - sync
+      - up
+      - "--timeout={{ signoz_migration_apply_timeout }}"
+  environment: "{{ _signoz_collector_effective_environment }}"
+  changed_when: false
+  become: true
+  become_user: "{{ _signoz_user }}"
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Start asynchronous SigNoz telemetry store migrations
+  ansible.builtin.command:
+    argv:
+      - "{{ signoz_collector_install_root }}/current/bin/signoz-otel-collector"
+      - migrate
+      - async
+      - up
+      - "--timeout={{ signoz_migration_apply_timeout }}"
+  environment: "{{ _signoz_collector_effective_environment }}"
+  changed_when: false
+  become: true
+  become_user: "{{ _signoz_user }}"
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Enable and converge SigNoz Core service
+  ansible.builtin.systemd_service:
+    name: signoz.service
+    enabled: true
+    state: >-
+      {{ 'restarted'
+         if (_signoz_core_release_changed or _signoz_core_config_changed or _signoz_core_unit_changed)
+         else 'started' }}
+  become: true
+  when: not ansible_check_mode
+
+- name: Wait for SigNoz Core readiness
+  ansible.builtin.uri:
+    url: "{{ signoz_core_readiness.url }}"
+    method: GET
+    status_code: 200
+    return_content: true
+    use_proxy: false
+  register: _signoz_core_health
+  changed_when: false
+  retries: "{{ signoz_core_readiness.retries }}"
+  delay: "{{ signoz_core_readiness.delay }}"
+  until:
+    - _signoz_core_health.status == 200
+    - _signoz_core_health.json is defined
+    - _signoz_core_health.json.status | default('') == 'ok'
+  when: not ansible_check_mode
+
+- name: Gate SigNoz ingester on synchronous migration completion
+  ansible.builtin.command:
+    argv:
+      - "{{ signoz_collector_install_root }}/current/bin/signoz-otel-collector"
+      - migrate
+      - sync
+      - check
+  environment: "{{ _signoz_collector_effective_environment }}"
+  changed_when: false
+  become: true
+  become_user: "{{ _signoz_user }}"
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Enable and converge SigNoz ingester service
+  ansible.builtin.systemd_service:
+    name: signoz-ingester.service
+    enabled: true
+    state: >-
+      {{ 'restarted'
+         if (_signoz_collector_release_changed or _signoz_collector_config_changed or
+             _signoz_collector_unit_changed)
+         else 'started' }}
+  become: true
+  when: not ansible_check_mode
+
+- name: Wait for SigNoz Collector readiness
+  ansible.builtin.uri:
+    url: "{{ signoz_collector_readiness.url }}"
+    method: GET
+    status_code: 200
+    return_content: true
+    use_proxy: false
+  register: _signoz_collector_health
+  changed_when: false
+  retries: "{{ signoz_collector_readiness.retries }}"
+  delay: "{{ signoz_collector_readiness.delay }}"
+  until:
+    - _signoz_collector_health.status == 200
+    - >-
+      signoz_collector_readiness.content_regex | length == 0 or
+      _signoz_collector_health.content is regex(signoz_collector_readiness.content_regex)
+  when: not ansible_check_mode
+
+- name: Report skipped SigNoz runtime lifecycle in check mode
+  ansible.builtin.debug:
+    msg: >-
+      Check mode does not execute SigNoz migrations, service lifecycle, or
+      readiness probes because the requested binaries/configuration may not
+      exist on the target yet.
+  changed_when: false
+  when: ansible_check_mode

@@ -1,0 +1,41 @@
+---
+- name: "VHOST | render location response timeouts"
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - "../../../../roles/nginx/vars/server_vhost.yml"
+  vars:
+    nginx_proxy_cache_root: "/var/cache/nginx"
+    __nginx_server_vhost_mode:
+      render_directives: true
+    item:
+      name: "location-timeouts"
+      server_name: "example.com"
+      listen:
+        - "80"
+      locations:
+        - name: "/socket/"
+          client_body_timeout: 10
+          lingering_timeout: 5
+          send_timeout: 300
+          proxy_read_timeout: 60
+    nginx_server_runtime:
+      geos_registry: {materialized: []}
+      maps_registry: {materialized: []}
+      upstreams_registry: {materialized: []}
+      proxy_set_header_registry: {materialized: []}
+      if: []
+      error_page: []
+  tasks:
+    - name: "Render vhost template"
+      ansible.builtin.set_fact:
+        nginx_rendered: "{{ lookup('template', playbook_dir + '/../../../../roles/nginx/templates/servers/vhost.j2') }}"
+
+    - name: "Assert location response timeouts rendered once"
+      ansible.builtin.assert:
+        that:
+          - "'location /socket/ {\n\t\tclient_body_timeout 10;\n\t\tlingering_timeout 5;\n\t\tsend_timeout 300;' in nginx_rendered"
+          - "'proxy_read_timeout 60;' in nginx_rendered"
+          - "(nginx_rendered | regex_findall('lingering_timeout 5;')) | length == 1"
+          - "(nginx_rendered | regex_findall('send_timeout 300;')) | length == 1"
+        fail_msg: "FAIL: rendered=\n{{ nginx_rendered }}"

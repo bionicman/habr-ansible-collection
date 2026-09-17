@@ -1,0 +1,38 @@
+---
+- name: Test OpenTelemetry Collector rendering in check mode
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../vars/main.yml
+  vars:
+    otel_collector_config:
+      receivers:
+        nop: {}
+      exporters:
+        nop: {}
+      service:
+        pipelines:
+          traces:
+            receivers: [nop]
+            exporters: [nop]
+  tasks:
+    - name: Predict native configuration rendering
+      ansible.builtin.template:
+        src: "{{ playbook_dir | dirname }}/templates/config.yaml.j2"
+        dest: /tmp/habr-otel-collector-check-mode-config.yaml
+        mode: "0640"
+      register: otel_collector_test_check_config
+
+    - name: Inspect check-mode destination
+      ansible.builtin.stat:
+        path: /tmp/habr-otel-collector-check-mode-config.yaml
+      register: otel_collector_test_check_destination
+      check_mode: false
+
+    - name: Verify check mode predicts without materializing
+      ansible.builtin.assert:
+        that:
+          - otel_collector_test_check_config.changed
+          - not otel_collector_test_check_destination.stat.exists
+        quiet: true

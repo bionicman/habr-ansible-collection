@@ -1,0 +1,136 @@
+---
+- name: Validate SigNoz base contract
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Ubuntu'
+      - ansible_facts['distribution_release'] == 'noble'
+      - ansible_facts['architecture'] in _signoz_supported_architectures
+      - signoz_version is string
+      - signoz_version is match('^[0-9]+[.][0-9]+[.][0-9]+$')
+      - signoz_collector_version is string
+      - signoz_collector_version is match('^[0-9]+[.][0-9]+[.][0-9]+$')
+      - signoz_artifact is mapping
+      - signoz_artifact.keys() | difference(['url', 'checksum']) | length == 0
+      - signoz_artifact.url is defined
+      - signoz_artifact.url is string
+      - signoz_artifact.url is match('^https://\\S+$')
+      - signoz_artifact.checksum is defined
+      - signoz_artifact.checksum is match('^sha256:[0-9a-f]{64}$')
+      - signoz_collector_artifact is mapping
+      - signoz_collector_artifact.keys() | difference(['url', 'checksum']) | length == 0
+      - signoz_collector_artifact.url is defined
+      - signoz_collector_artifact.url is string
+      - signoz_collector_artifact.url is match('^https://\\S+$')
+      - signoz_collector_artifact.checksum is defined
+      - signoz_collector_artifact.checksum is match('^sha256:[0-9a-f]{64}$')
+      - signoz_postgres_dsn is string
+      - signoz_postgres_dsn | trim | length > 0
+      - signoz_clickhouse_dsn is string
+      - signoz_clickhouse_dsn | trim | length > 0
+      - signoz_clickhouse_cluster is string
+      - signoz_clickhouse_cluster | trim | length > 0
+      - signoz_clickhouse_replication is boolean
+      - signoz_jwt_secret is string
+      - signoz_jwt_secret | length > 0
+    fail_msg: >-
+      signoz requires Ubuntu 24.04 amd64, exact semantic Core and Collector
+      versions, explicit HTTPS artifacts with lowercase SHA-256 checksums, and
+      non-empty PostgreSQL DSN, ClickHouse DSN/cluster, and JWT secret inputs.
+    quiet: true
+  no_log: true
+
+- name: Validate SigNoz mapping contracts
+  ansible.builtin.assert:
+    that:
+      - signoz_core_environment is mapping
+      - signoz_collector_config is mapping
+      - signoz_collector_config | length > 0
+      - signoz_collector_manager_config is mapping
+      - signoz_collector_manager_config | length > 0
+      - signoz_collector_environment is mapping
+      - signoz_core_environment.keys() | intersect(_signoz_core_managed_environment.keys()) | length == 0
+      - signoz_collector_environment.keys() | intersect(_signoz_collector_managed_environment.keys()) | length == 0
+    fail_msg: >-
+      Core/Collector environment values and both Collector native YAML configs
+      must be mappings. Collector configs must be non-empty, and consumer
+      environment mappings cannot replace role-owned connection/path values.
+    quiet: true
+  no_log: true
+
+- name: Validate additional environment entries
+  ansible.builtin.assert:
+    that:
+      - item.key is match('^[A-Z_][A-Z0-9_]*$')
+      - item.value is string or item.value is number or item.value is boolean
+      - item.value | string | regex_search('[\r\n]') is none
+    fail_msg: "Additional environment names must be safe uppercase names and values must be scalar and single-line."
+    quiet: true
+  loop: "{{ (signoz_core_environment | dict2items) + (signoz_collector_environment | dict2items) }}"
+  loop_control:
+    label: "{{ item.key }}"
+  no_log: true
+
+- name: Validate SigNoz absolute path contract
+  ansible.builtin.assert:
+    that:
+      - item is string
+      - item is match('^/[^/]+(?:/[^/]+)+$')
+      - "'/../' not in item"
+      - not item.endswith('/..')
+      - "'/./' not in item"
+      - not item.endswith('/.')
+    fail_msg: >-
+      SigNoz managed paths must be normalized absolute paths with at least two
+      components and without '.', '..', duplicate, or trailing separators.
+    quiet: true
+  loop:
+    - "{{ signoz_install_root }}"
+    - "{{ signoz_collector_install_root }}"
+    - "{{ signoz_config_dir }}"
+    - "{{ signoz_collector_config_dir }}"
+    - "{{ signoz_state_dir }}"
+    - "{{ signoz_collector_state_dir }}"
+    - "{{ signoz_artifact_cache_dir }}"
+  loop_control:
+    label: "{{ item }}"
+
+- name: Validate independent SigNoz installation roots
+  ansible.builtin.assert:
+    that:
+      - signoz_install_root != signoz_collector_install_root
+      - not signoz_install_root.startswith(signoz_collector_install_root + '/')
+      - not signoz_collector_install_root.startswith(signoz_install_root + '/')
+    fail_msg: "Core and Collector installation roots must be distinct and cannot contain one another."
+    quiet: true
+
+- name: Validate SigNoz readiness contracts
+  ansible.builtin.assert:
+    that:
+      - item.value is mapping
+      - item.value.keys() | difference(item.allowed_keys) | length == 0
+      - item.value.url is defined
+      - item.value.url is match('^https?://\\S+$')
+      - item.value.retries | int > 0
+      - item.value.delay | int >= 0
+      - item.value.content_regex is not defined or item.value.content_regex is string
+    fail_msg: "SigNoz readiness settings require a URL, positive retries, and a non-negative delay."
+    quiet: true
+  loop:
+    - value: "{{ signoz_core_readiness }}"
+      allowed_keys: ['url', 'retries', 'delay']
+    - value: "{{ signoz_collector_readiness }}"
+      allowed_keys: ['url', 'retries', 'delay', 'content_regex']
+  loop_control:
+    label: "{{ item.value.url | default('invalid') }}"
+
+- name: Validate SigNoz migration settings
+  ansible.builtin.assert:
+    that:
+      - signoz_migration_ready_retries | int > 0
+      - signoz_migration_ready_delay | int >= 0
+      - signoz_migration_apply_timeout is string
+      - signoz_migration_apply_timeout is match('^[1-9][0-9]*(ms|s|m|h)$')
+    fail_msg: >-
+      Migration readiness retries must be positive, delay must be non-negative,
+      and the apply timeout must be a positive integer followed by ms, s, m, or h.
+    quiet: true

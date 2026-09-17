@@ -828,6 +828,7 @@ If the companion block stops making sense without the main server, it is probabl
 The main operational risk of overusing `companion_servers` is that the rendered nginx file becomes a vhost-monolith whose filename no longer clearly explains every hostname it serves. That can make diagnostics and incident response slower, especially when operators inspect `sites-available` or `sites-enabled` and expect filename-to-hostname correspondence to stay obvious.
 
 Location items support the same general model, with the usual nginx context restrictions applied by the directive registry.
+Location-level timeout fields include `client_body_timeout`, `lingering_timeout`, and `send_timeout`.
 
 Low-level nginx-native directives such as `include` and `set` remain available as first-class fields where the directive registry allows them. They should be used as controlled primitives, not as a substitute for stable higher-level sugar.
 

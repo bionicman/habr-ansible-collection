@@ -362,23 +362,8 @@
     - nginx-config
     - nginx-auth
 
-- name: "Merge default and user-defined servers"
-  ansible.builtin.set_fact:
-    _nginx_all_servers: >-
-      {{
-        (
-          (__nginx_layouts_config[_nginx_active_layout].default_servers | default([])) +
-          (nginx_servers | default([]))
-        )
-        | reverse
-        | unique(attribute='name')
-        | reverse
-        | list
-      }}
-  tags:
-    - nginx
-    - nginx-config
-    - nginx-servers
+- name: "Materialize server entries"
+  ansible.builtin.import_tasks: "materialize_server_entries.yml"
 
 - name: "Load server runtime compiler variables"
   ansible.builtin.include_vars:
@@ -530,44 +515,8 @@
     - nginx-config
     - nginx-servers
 
-- name: "Remove Nginx server symlinks (if absent)"
-  ansible.builtin.file:
-    path: >-
-      {{ item.server_symlink_dir | default(nginx_server_symlink_dir | default(__nginx_layouts_config[_nginx_active_layout].server_symlink_dir)) }}/{{
-      item.symlink_prefix | default(nginx_server_symlink_prefix | default(__nginx_layouts_config[_nginx_active_layout].server_symlink_prefix)) }}{{
-      item.filename | default(item.name) }}{{
-      item.server_symlink_ext | default(nginx_server_symlink_ext | default(__nginx_layouts_config[_nginx_active_layout].server_symlink_ext)) }}
-    state: absent
-  loop: "{{ _nginx_selected_servers }}"
-  loop_control:
-    label: "{{ item.name | default(item.server_name | default(item.filename | default('unnamed'))) }}"
-  when:
-    - item.state | default('present') == 'absent'
-    - item.server_symlink_enable | default(nginx_server_symlink_enable | default(__nginx_layouts_config[_nginx_active_layout].server_symlink_enable)) | bool
-  notify: Reload nginx
-  become: true
-  tags:
-    - nginx
-    - nginx-config
-    - nginx-servers
-
-- name: "Remove Nginx server configs (if absent)"
-  ansible.builtin.file:
-    path: >-
-      {{ item.server_dir | default(nginx_server_dir | default(__nginx_layouts_config[_nginx_active_layout].server_dir)) }}/{{
-      item.filename | default(item.name) }}{{
-      item.server_ext | default(nginx_server_ext | default(__nginx_layouts_config[_nginx_active_layout].server_ext)) }}
-    state: absent
-  loop: "{{ _nginx_selected_servers }}"
-  loop_control:
-    label: "{{ item.name | default(item.server_name | default(item.filename | default('unnamed'))) }}"
-  when: item.state | default('present') == 'absent'
-  notify: Reload nginx
-  become: true
-  tags:
-    - nginx
-    - nginx-config
-    - nginx-servers
+- name: "Remove absent server artifacts"
+  ansible.builtin.import_tasks: "remove_absent_servers.yml"
 
 # TBD
 

@@ -47,6 +47,7 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `netfilter`: Declarative `iptables` and `ipset` management via `netfilter-persistent`.
 - `nginx`: Installs and configures Nginx using a layout-driven approach (Debian/Upstream).
 - `nodejs`: Declarative system and user Node.js environments through Ubuntu, NodeSource or NVM.
+- `otel_collector`: Installs and manages OpenTelemetry Collector Contrib from a verified official Debian package.
 - `packages`: Declarative management of APT packages and .deb URLs.
 - `php`: Installs and configures parallel PHP CLI and FPM versions.
 - `postgres`: Installs and configures a standalone PostgreSQL server from PGDG.
@@ -54,6 +55,7 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `python_venv`: Creates application Python virtual environments with pinned dependencies.
 - `qdrant`: Installs a pinned Qdrant Debian package and manages a standalone service.
 - `redis`: Installs Redis Server and optional Sentinel without replacing package defaults.
+- `signoz`: Installs pinned SigNoz Community Core and Collector archives as ordered native systemd services.
 - `ssh_authorized_keys`: Manages SSH public keys through catalogs, groups and per-user contracts.
 - `systemd_logind`: Manages `systemd-logind` configuration and user lingering.
 - `systemd_unit`: Declarative lifecycle management for one system or user unit.

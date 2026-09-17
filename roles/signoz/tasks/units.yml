@@ -1,0 +1,33 @@
+---
+- name: Render SigNoz Core systemd unit
+  ansible.builtin.template:
+    src: signoz.service.j2
+    dest: "/etc/systemd/system/signoz.service"
+    owner: root
+    group: root
+    mode: "0644"
+  register: _signoz_core_unit_result
+  become: true
+
+- name: Render SigNoz Collector systemd unit
+  ansible.builtin.template:
+    src: signoz-ingester.service.j2
+    dest: "/etc/systemd/system/signoz-ingester.service"
+    owner: root
+    group: root
+    mode: "0644"
+  register: _signoz_collector_unit_result
+  become: true
+
+- name: Record isolated SigNoz unit changes
+  ansible.builtin.set_fact:
+    _signoz_core_unit_changed: "{{ _signoz_core_unit_result.changed }}"
+    _signoz_collector_unit_changed: "{{ _signoz_collector_unit_result.changed }}"
+
+- name: Reload systemd manager for changed SigNoz units
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  become: true
+  when:
+    - not ansible_check_mode
+    - _signoz_core_unit_changed or _signoz_collector_unit_changed

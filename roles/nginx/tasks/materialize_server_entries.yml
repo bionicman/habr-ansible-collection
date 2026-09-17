@@ -1,0 +1,34 @@
+---
+- name: "Assemble default and user-defined servers"
+  ansible.builtin.set_fact:
+    _nginx_all_servers: >-
+      {% set ns = namespace(items=[]) %}
+      {% for item in (
+        (__nginx_layouts_config[_nginx_active_layout].default_servers | default([])) +
+        (nginx_servers | default([]))
+      ) %}
+      {% set previous = ns.items
+        | selectattr('name', 'equalto', item.name)
+        | list
+        | first
+        | default({}) %}
+      {% set normalized = previous | combine(item, recursive=True)
+        if item.state | default('present') == 'absent'
+        else item %}
+      {% set ns.items = (
+        ns.items | rejectattr('name', 'equalto', item.name) | list
+      ) + [normalized] %}
+      {% endfor %}
+      {{ ns.items | to_json }}
+  tags:
+    - nginx
+    - nginx-config
+    - nginx-servers
+
+- name: "Materialize merged server entries"
+  ansible.builtin.set_fact:
+    _nginx_all_servers: "{{ (_nginx_all_servers | trim) | from_json }}"
+  tags:
+    - nginx
+    - nginx-config
+    - nginx-servers

@@ -1,0 +1,111 @@
+---
+- name: Test OpenTelemetry Collector native rendering
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../vars/main.yml
+  vars:
+    otel_collector_config:
+      receivers:
+        nop: {}
+      processors:
+        batch: {}
+      exporters:
+        nop: {}
+      connectors:
+        forward: {}
+      extensions:
+        zpages:
+          endpoint: 127.0.0.1:55679
+      service:
+        extensions: [zpages]
+        pipelines:
+          traces:
+            receivers: [nop]
+            processors: [batch]
+            exporters: [nop]
+    otel_collector_environment:
+      SYNTHETIC_TOKEN: 'value with "quotes" and \slashes'
+  tasks:
+    - name: Create temporary rendering directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: habr-otel-collector-
+      register: otel_collector_test_render_root
+
+    - name: Render native configuration first pass
+      ansible.builtin.template:
+        src: "{{ playbook_dir | dirname }}/templates/config.yaml.j2"
+        dest: "{{ otel_collector_test_render_root.path }}/config.yaml"
+        mode: "0640"
+      register: otel_collector_test_config_first
+
+    - name: Render environment first pass
+      ansible.builtin.template:
+        src: "{{ playbook_dir | dirname }}/templates/otelcol-contrib.conf.j2"
+        dest: "{{ otel_collector_test_render_root.path }}/otelcol-contrib.conf"
+        mode: "0600"
+      register: otel_collector_test_environment_first
+      no_log: true
+
+    - name: Render artifacts second pass
+      ansible.builtin.template:
+        src: "{{ _otel_render_item.src }}"
+        dest: "{{ otel_collector_test_render_root.path }}/{{ _otel_render_item.dest }}"
+        mode: "{{ _otel_render_item.mode }}"
+      loop:
+        - src: "{{ playbook_dir | dirname }}/templates/config.yaml.j2"
+          dest: config.yaml
+          mode: "0640"
+        - src: "{{ playbook_dir | dirname }}/templates/otelcol-contrib.conf.j2"
+          dest: otelcol-contrib.conf
+          mode: "0600"
+      loop_control:
+        loop_var: _otel_render_item
+      register: otel_collector_test_second_pass
+      no_log: true
+
+    - name: Read rendered native configuration
+      ansible.builtin.slurp:
+        src: "{{ otel_collector_test_render_root.path }}/config.yaml"
+      register: otel_collector_test_rendered_config
+
+    - name: Read rendered environment
+      ansible.builtin.slurp:
+        src: "{{ otel_collector_test_render_root.path }}/otelcol-contrib.conf"
+      register: otel_collector_test_rendered_environment
+      no_log: true
+
+    - name: Inspect environment permissions
+      ansible.builtin.stat:
+        path: "{{ otel_collector_test_render_root.path }}/otelcol-contrib.conf"
+      register: otel_collector_test_environment_stat
+
+    - name: Verify generic rendering and unchanged second pass
+      ansible.builtin.assert:
+        that:
+          - >-
+            (otel_collector_test_rendered_config.content | b64decode | from_yaml)
+            == otel_collector_config
+          - >-
+            'OTELCOL_OPTIONS="--config=/etc/otelcol-contrib/config.yaml"'
+            in (otel_collector_test_rendered_environment.content | b64decode)
+          - >-
+            'SYNTHETIC_TOKEN="value with \\"quotes\\" and \\\\slashes"'
+            in (otel_collector_test_rendered_environment.content | b64decode)
+          - otel_collector_test_environment_stat.stat.mode == '0600'
+          - otel_collector_test_config_first.changed
+          - otel_collector_test_environment_first.changed
+          - >-
+            otel_collector_test_second_pass.results
+            | selectattr('changed')
+            | list
+            | length == 0
+        quiet: true
+
+    - name: Remove temporary rendering directory
+      ansible.builtin.file:
+        path: "{{ otel_collector_test_render_root.path }}"
+        state: absent
+      changed_when: false
