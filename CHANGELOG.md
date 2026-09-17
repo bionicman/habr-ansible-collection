@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 ### Added
+- `signoz`: Install checksum-pinned SigNoz Core/UI and SigNoz OTel Collector
+  release trees, manage native systemd services and configuration, and order
+  upstream ClickHouse migrations for fresh and same-version convergence.
 - `clickhouse`: Install an exact official ClickHouse package set, manage
   validation-gated native Server/users fragments and the package Server unit,
   and optionally manage standalone local Keeper from explicit native config.
