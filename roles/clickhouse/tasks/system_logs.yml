@@ -22,8 +22,8 @@
       {{ _clickhouse_system_logs_effective | to_json | hash('sha256') }}
     _clickhouse_system_logs_migration_required: >-
       {{
-        _clickhouse_system_logs_state.rc != 0
-        or (_clickhouse_system_logs_state.content | b64decode | trim)
+        _clickhouse_system_logs_state.content is not defined
+        or (_clickhouse_system_logs_state.content | default('') | b64decode | trim)
            != (_clickhouse_system_logs_effective | to_json | hash('sha256'))
       }}
   when: clickhouse_system_logs_manage

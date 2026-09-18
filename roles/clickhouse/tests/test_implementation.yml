@@ -119,6 +119,10 @@
           - "'MATERIALIZE TTL' not in (clickhouse_test_system_logs | to_json)"
           - "'DROP TABLE' not in (clickhouse_test_system_logs | to_json)"
           - "'TRUNCATE' not in (clickhouse_test_system_logs | to_json)"
+          - "'_clickhouse_system_logs_state.rc' not in (clickhouse_test_system_logs | to_json)"
+          - >-
+            '_clickhouse_system_logs_state.content is not defined'
+            in (clickhouse_test_system_logs | to_json)
           - >-
             '_clickhouse_system_logs_migration_required'
             in clickhouse_test_system_logs[5].when

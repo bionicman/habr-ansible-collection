@@ -42,6 +42,28 @@
         prefix: habr-clickhouse-system-logs-
       register: clickhouse_test_system_logs_root
 
+    - name: Read missing system-log policy state for existing installation
+      ansible.builtin.slurp:
+        src: "{{ clickhouse_test_system_logs_root.path }}/system-logs-policy.sha256"
+      register: clickhouse_test_missing_system_logs_state
+      failed_when: false
+      changed_when: false
+
+    - name: Calculate first system-log policy rollout state
+      ansible.builtin.set_fact:
+        clickhouse_test_missing_system_logs_migration_required: >-
+          {{
+            clickhouse_test_missing_system_logs_state.content is not defined
+            or (clickhouse_test_missing_system_logs_state.content | default('') | b64decode | trim)
+               != (_clickhouse_system_logs_effective | to_json | hash('sha256'))
+          }}
+
+    - name: Verify missing policy state requires migration on existing installation
+      ansible.builtin.assert:
+        that:
+          - clickhouse_test_missing_system_logs_migration_required
+        quiet: true
+
     - name: Render default ClickHouse system-log policy twice
       ansible.builtin.template:
         src: "{{ playbook_dir | dirname }}/templates/system-logs.yaml.j2"
