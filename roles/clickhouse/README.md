@@ -130,10 +130,11 @@ table to `query_log_0` (and create a new table). To avoid that lifecycle, on a
 pre-existing installation the role uses the already documented
 `clickhouse_server_readiness` connection before the Server restart and runs
 idempotent-on-policy-change table metadata migration. For an enabled policy
-entry with `ttl`, it runs `ALTER TABLE IF EXISTS system.<log> MODIFY TTL ...`.
-For an enabled entry without `ttl`, it first inspects that table's
+entry with `ttl`, it first verifies the table exists through `system.tables`
+and then runs `ALTER TABLE system.<log> MODIFY TTL ...`. For an enabled entry
+without `ttl`, it first inspects that table's
 `system.tables.create_table_query` and runs
-`ALTER TABLE IF EXISTS system.<log> REMOVE TTL` only when the existing table
+`ALTER TABLE system.<log> REMOVE TTL` only when the existing table
 has a table-level TTL clause. ClickHouse 25.12 exposes no dedicated table-TTL
 catalog column, so the latter check recognizes the generated post-`ENGINE` TTL
 clause; it is intentionally limited to the upstream system-log table

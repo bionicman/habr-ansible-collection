@@ -116,6 +116,19 @@
           - "'MODIFY TTL' in (clickhouse_test_system_logs | to_json)"
           - "'REMOVE TTL' in (clickhouse_test_system_logs | to_json)"
           - "'system.tables' in (clickhouse_test_system_logs | to_json)"
+          - "'ALTER TABLE IF EXISTS' not in (clickhouse_test_system_logs | to_json)"
+          - >-
+            clickhouse_test_system_logs[5].register
+            == '_clickhouse_system_logs_ttl_metadata'
+          - "'FORMAT TSVRaw' in (clickhouse_test_system_logs[5] | to_json)"
+          - "'MODIFY TTL' in (clickhouse_test_system_logs[6] | to_json)"
+          - >-
+            '_clickhouse_system_log_ttl_metadata.stdout | trim == \'1\''
+            in (clickhouse_test_system_logs[6].when | join(' '))
+          - "'REMOVE TTL' in (clickhouse_test_system_logs[8] | to_json)"
+          - >-
+            '_clickhouse_system_log_ttl_metadata.stdout | trim == \'1\''
+            in (clickhouse_test_system_logs[8].when | join(' '))
           - "'MATERIALIZE TTL' not in (clickhouse_test_system_logs | to_json)"
           - "'DROP TABLE' not in (clickhouse_test_system_logs | to_json)"
           - "'TRUNCATE' not in (clickhouse_test_system_logs | to_json)"
@@ -125,7 +138,7 @@
             in (clickhouse_test_system_logs | to_json)
           - >-
             '_clickhouse_system_logs_migration_required'
-            in clickhouse_test_system_logs[5].when
+            in clickhouse_test_system_logs[6].when
           - >-
             clickhouse_test_system_logs
             | selectattr('name', 'equalto', 'Record applied ClickHouse system-log policy')
@@ -143,9 +156,9 @@
             in (clickhouse_test_server[9].when | join(' '))
           - >-
             '_clickhouse_system_logs_fragment_path'
-            in clickhouse_test_system_logs[8]['ansible.builtin.file'].path
-          - clickhouse_test_system_logs[8]['ansible.builtin.file'].state == 'absent'
+            in clickhouse_test_system_logs[9]['ansible.builtin.file'].path
           - clickhouse_test_system_logs[9]['ansible.builtin.file'].state == 'absent'
+          - clickhouse_test_system_logs[10]['ansible.builtin.file'].state == 'absent'
           - clickhouse_test_keeper[3].notify == 'Restart ClickHouse Keeper'
           - "'Restart ClickHouse Keeper' not in (clickhouse_test_udf | to_json)"
           - clickhouse_test_handlers | length == 2

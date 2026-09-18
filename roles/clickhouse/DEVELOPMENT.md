@@ -38,9 +38,10 @@ belongs to Server and therefore shares only the Server handler.
 ClickHouse 25.12 renames an existing system-log table when its generated CREATE
 TABLE statement differs, including a TTL difference. Before a policy change is
 restarted on an existing installation, use the declared readiness connection to
-run `ALTER TABLE IF EXISTS ... MODIFY TTL` for a desired TTL or, only after
-confirming a table-level TTL through `system.tables.create_table_query`,
-`ALTER TABLE IF EXISTS ... REMOVE TTL` for a desired no-TTL table. Version
+first confirm table existence through `system.tables`, then run `ALTER TABLE
+... MODIFY TTL` for a desired TTL. Only after confirming a table-level TTL
+through `system.tables.create_table_query`, run `ALTER TABLE ... REMOVE TTL`
+for a desired no-TTL table. Version
 25.12 has no dedicated table-TTL catalog field; the narrow post-ENGINE DDL
 clause check is limited to its upstream system-log table definitions. Never use
 MATERIALIZE TTL, DROP, or TRUNCATE. The role-owned policy fingerprint prevents
