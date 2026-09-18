@@ -126,11 +126,17 @@
         that:
           - >-
             '_signoz_release_tempdir.path' in
-            (signoz_test_release_tasks[9].block[2]['ansible.builtin.command'].argv | string)
-          - signoz_test_release_tasks[9].block[6].name.startswith('Write release marker')
-          - signoz_test_release_tasks[9].block[7].name.startswith('Atomically publish release')
-          - signoz_test_release_tasks[12].name.startswith('Converge current symlink')
-          - signoz_test_release_tasks[10].changed_when
+            (signoz_test_release_tasks[11].block[2]['ansible.builtin.command'].argv | string)
+          - signoz_test_release_tasks[11].block[6].name.startswith('Set traversable release root permissions')
+          - signoz_test_release_tasks[11].block[7].name.startswith('Write release marker')
+          - signoz_test_release_tasks[11].block[8].name.startswith('Atomically publish release')
+          - signoz_test_release_tasks[11].block[6]['ansible.builtin.file'].mode == '0755'
+          - not (signoz_test_release_tasks[11].block[6]['ansible.builtin.file'].recurse | default(false))
+          - signoz_test_release_tasks[7]['ansible.builtin.file'].mode == '0755'
+          - not (signoz_test_release_tasks[7]['ansible.builtin.file'].recurse | default(false))
+          - signoz_test_release_tasks[7].when | length == 2
+          - signoz_test_release_tasks[14].name.startswith('Converge current symlink')
+          - signoz_test_release_tasks[12].changed_when
           - signoz_test_lifecycle[0].when == 'not ansible_check_mode'
           - signoz_test_lifecycle[4].when == 'not ansible_check_mode'
           - signoz_test_lifecycle[8].when == 'not ansible_check_mode'

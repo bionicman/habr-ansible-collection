@@ -71,6 +71,25 @@
       Refusing to overwrite an incomplete or unmanaged path.
     quiet: true
 
+- name: Converge managed release root permissions for {{ _signoz_release.component }}
+  ansible.builtin.file:
+    path: "{{ _signoz_release.install_root }}/releases/{{ _signoz_release.version }}"
+    state: directory
+    owner: "{{ _signoz_release_owner | default('root') }}"
+    group: "{{ _signoz_release_group | default(_signoz_group) }}"
+    mode: "0755"
+  register: _signoz_requested_release_root
+  become: "{{ _signoz_release_become | default(true) }}"
+  when:
+    - _signoz_requested_release_dir.stat.isdir | default(false)
+    - _signoz_requested_release_marker.stat.exists | default(false)
+
+- name: Record managed release root permission repair for {{ _signoz_release.component }}
+  ansible.builtin.set_fact:
+    "{{ _signoz_release.changed_fact }}": >-
+      {{ lookup('ansible.builtin.vars', _signoz_release.changed_fact) | bool or
+         (_signoz_requested_release_root.changed | default(false)) }}
+
 - name: Inspect current path for {{ _signoz_release.component }}
   ansible.builtin.stat:
     path: "{{ _signoz_release.install_root }}/current"
@@ -150,6 +169,14 @@
         owner: "{{ _signoz_release_owner | default('root') }}"
         group: "{{ _signoz_release_group | default(_signoz_group) }}"
         recurse: true
+
+    - name: Set traversable release root permissions for {{ _signoz_release.component }}
+      ansible.builtin.file:
+        path: "{{ _signoz_release_tempdir.path }}"
+        state: directory
+        owner: "{{ _signoz_release_owner | default('root') }}"
+        group: "{{ _signoz_release_group | default(_signoz_group) }}"
+        mode: "0755"
 
     - name: Write release marker for {{ _signoz_release.component }}
       ansible.builtin.copy:

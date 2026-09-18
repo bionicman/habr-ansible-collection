@@ -155,6 +155,11 @@ managed version, conflicting checksum, unmarked requested directory, or
 non-symlink `current` path fails clearly. Old-release cleanup, rollback, and
 version transitions are intentionally absent.
 
+Every role-owned release root is `root:signoz` mode `0755`, so the runtime
+account can traverse the complete `current` path. Same-version convergence
+repairs that root contract only after confirming its role-owned marker; it does
+not recursively alter archive member modes or change unmanaged paths.
+
 Every normal convergence uses upstream migration state and executes:
 
 ```text
