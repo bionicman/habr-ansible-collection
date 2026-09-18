@@ -123,9 +123,15 @@
           - "'FORMAT TSVRaw' in (clickhouse_test_system_logs[5] | to_json)"
           - "'MODIFY TTL' in (clickhouse_test_system_logs[6] | to_json)"
           - >-
+            '_clickhouse_system_log_ttl_metadata._clickhouse_system_log.value.ttl'
+            in (clickhouse_test_system_logs[6] | to_json)
+          - >-
             '_clickhouse_system_log_ttl_metadata.stdout | trim == \'1\''
             in (clickhouse_test_system_logs[6].when | join(' '))
           - "'REMOVE TTL' in (clickhouse_test_system_logs[8] | to_json)"
+          - >-
+            '_clickhouse_system_log_ttl_metadata._clickhouse_system_log.key'
+            in (clickhouse_test_system_logs[8] | to_json)
           - >-
             '_clickhouse_system_log_ttl_metadata.stdout | trim == \'1\''
             in (clickhouse_test_system_logs[8].when | join(' '))

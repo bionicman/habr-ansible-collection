@@ -103,8 +103,8 @@
          '--connect_timeout', clickhouse_server_readiness.get('connect_timeout', 5) | string,
          '--query',
          'ALTER TABLE system.`'
-         ~ (_clickhouse_system_log_ttl_metadata.item.key | replace('`', '``'))
-         ~ '` MODIFY TTL ' ~ _clickhouse_system_log_ttl_metadata.item.value.ttl]
+         ~ (_clickhouse_system_log_ttl_metadata._clickhouse_system_log.key | replace('`', '``'))
+         ~ '` MODIFY TTL ' ~ _clickhouse_system_log_ttl_metadata._clickhouse_system_log.value.ttl]
         + (['--user', clickhouse_server_readiness.user | string]
            if clickhouse_server_readiness.user is defined else [])
         + (['--password', clickhouse_server_readiness.password | string]
@@ -114,7 +114,7 @@
   loop: "{{ _clickhouse_system_logs_ttl_metadata.results | default([]) }}"
   loop_control:
     loop_var: _clickhouse_system_log_ttl_metadata
-    label: "{{ _clickhouse_system_log_ttl_metadata.item.key }}"
+    label: "{{ _clickhouse_system_log_ttl_metadata._clickhouse_system_log.key }}"
   changed_when: true
   no_log: true
   when:
@@ -171,7 +171,7 @@
          '--connect_timeout', clickhouse_server_readiness.get('connect_timeout', 5) | string,
          '--query',
          'ALTER TABLE system.`'
-         ~ (_clickhouse_system_log_ttl_metadata.item.key | replace('`', '``'))
+         ~ (_clickhouse_system_log_ttl_metadata._clickhouse_system_log.key | replace('`', '``'))
          ~ '` REMOVE TTL']
         + (['--user', clickhouse_server_readiness.user | string]
            if clickhouse_server_readiness.user is defined else [])
@@ -182,7 +182,7 @@
   loop: "{{ _clickhouse_system_logs_no_ttl_metadata.results | default([]) }}"
   loop_control:
     loop_var: _clickhouse_system_log_ttl_metadata
-    label: "{{ _clickhouse_system_log_ttl_metadata.item.key }}"
+    label: "{{ _clickhouse_system_log_ttl_metadata._clickhouse_system_log.key }}"
   changed_when: true
   no_log: true
   when:

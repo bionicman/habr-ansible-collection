@@ -42,6 +42,33 @@
         prefix: habr-clickhouse-system-logs-
       register: clickhouse_test_system_logs_root
 
+    - name: Register ClickHouse system-log metadata with custom loop variable
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/true
+      loop:
+        - key: query_log
+          value:
+            ttl: event_date + INTERVAL 30 DAY DELETE
+      loop_control:
+        loop_var: _clickhouse_system_log
+        label: "{{ _clickhouse_system_log.key }}"
+      register: clickhouse_test_system_logs_metadata
+      changed_when: false
+
+    - name: Access ClickHouse system-log metadata from downstream loop
+      ansible.builtin.assert:
+        that:
+          - _clickhouse_system_log_ttl_metadata._clickhouse_system_log.key == 'query_log'
+          - >-
+            _clickhouse_system_log_ttl_metadata._clickhouse_system_log.value.ttl
+            == 'event_date + INTERVAL 30 DAY DELETE'
+        quiet: true
+      loop: "{{ clickhouse_test_system_logs_metadata.results }}"
+      loop_control:
+        loop_var: _clickhouse_system_log_ttl_metadata
+        label: "{{ _clickhouse_system_log_ttl_metadata._clickhouse_system_log.key }}"
+
     - name: Read missing system-log policy state for existing installation
       ansible.builtin.slurp:
         src: "{{ clickhouse_test_system_logs_root.path }}/system-logs-policy.sha256"
