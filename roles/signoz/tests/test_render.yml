@@ -54,12 +54,14 @@
         signoz_test_defaults: >-
           {{ lookup('ansible.builtin.file', playbook_dir + '/../defaults/main.yml') | from_yaml }}
 
-    - name: Verify Core environment and configurable paths
+    - name: Verify Core scalar path overrides and no synthetic list encoding
       ansible.builtin.assert:
         that:
           - "'SIGNOZ_SQLSTORE_PROVIDER=\"postgres\"' in signoz_test_core_env"
           - "'SIGNOZ_TOKENIZER_JWT_SECRET=\"stable-test-secret\"' in signoz_test_core_env"
-          - "'SIGNOZ_ALERTMANAGER_SIGNOZ_TEMPLATES_0=' in signoz_test_core_env"
+          # SigNoz list settings require an upstream-supported representation;
+          # indexed environment suffixes are not a valid list encoding.
+          - "'SIGNOZ_ALERTMANAGER_SIGNOZ_TEMPLATES_0=' not in signoz_test_core_env"
           - "'SIGNOZ_PROMETHEUS_ACTIVE__QUERY__TRACKER_PATH=' in signoz_test_core_env"
           - "'/tmp/example/home/web/signoz/current/web' in signoz_test_core_env"
           - "'/tmp/example/home/web/signoz/current/templates/email' in signoz_test_core_env"
