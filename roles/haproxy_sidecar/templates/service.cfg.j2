@@ -13,9 +13,6 @@ listen service_{{ item.name }}
 	option		httplog
 {% if item.check | default('true') | bool %}
 	option		{{ item.check_mode | default('httpchk') }}
-{% if item.delay is defined %}
-	timeout check {{ item.delay }}
-{% endif %}
 {% if item.check_connect is defined %}
 	http-check	{{ item.check_connect }}
 {% else %}
