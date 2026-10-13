@@ -10,7 +10,11 @@ listen service_{{ item.name }}
 	http-request	set-header Host {{ item.http_host }}
 {% endif %}
 	http-reuse	{{ item.http_reuse | default('always') }}
+{% if item.log_format is defined %}
+	log-format	{{ item.log_format | to_json }}
+{% else %}
 	option		httplog
+{% endif %}
 {% if item.check | default('true') | bool %}
 	option		{{ item.check_mode | default('httpchk') }}
 {% if item.check_connect is defined %}
