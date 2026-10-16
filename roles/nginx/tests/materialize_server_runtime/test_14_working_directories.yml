@@ -1,0 +1,41 @@
+---
+- name: Working directory overrides use the last declaration for each path
+  hosts: localhost
+  gather_facts: false
+  vars:
+    _nginx_active_layout: debian
+    _nginx_runtime_user: www-data
+    _nginx_runtime_group: www-data
+    _nginx_selected_servers: []
+    nginx_proxy_cache_root: /var/cache/nginx
+    __nginx_layouts_config:
+      debian:
+        working_dirs:
+          - {path: /var/log/nginx, owner: root, group: root, mode: "0755"}
+    nginx_working_dirs:
+      - {path: /var/log/nginx, owner: application, group: www-data, mode: "0775"}
+      - {path: /srv/application, owner: application, group: www-data, mode: "0755"}
+  tasks:
+    - name: Materialize working directories
+      ansible.builtin.include_tasks:
+        file: "{{ playbook_dir }}/../../../../roles/nginx/tasks/materialize_server_runtime_cache.yml"
+
+    - name: Select effective log directory
+      ansible.builtin.set_fact:
+        nginx_test_log_directory: >-
+          {{
+            _nginx_effective_working_dirs
+            | selectattr('path', 'equalto', '/var/log/nginx')
+            | first
+          }}
+
+    - name: Verify path deduplication and user override
+      ansible.builtin.assert:
+        that:
+          - >-
+            _nginx_effective_working_dirs
+            | selectattr('path', 'equalto', '/var/log/nginx')
+            | list | length == 1
+          - nginx_test_log_directory.owner == 'application'
+          - nginx_test_log_directory.group == 'www-data'
+          - nginx_test_log_directory.mode == '0775'
