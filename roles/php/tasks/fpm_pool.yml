@@ -34,6 +34,17 @@
   register: php_fpm_pool_remove_result
   when: php_fpm_pool_item.value.state | default('present') == 'absent'
 
+- name: "Remove legacy PHP FPM pool files | {{ php_fpm_pool_item.key }}"
+  ansible.builtin.file:
+    path: >-
+      /etc/php/{{ php_version_item.key }}/fpm/pool.d/{{ php_fpm_legacy_filename }}
+    state: absent
+  loop: "{{ php_fpm_pool_item.value.legacy_filenames | default([]) }}"
+  loop_control:
+    loop_var: php_fpm_legacy_filename
+    label: "{{ php_fpm_legacy_filename }}"
+  register: php_fpm_legacy_remove_result
+
 - name: "Record changed PHP FPM pool | {{ php_fpm_pool_item.key }}"
   ansible.builtin.set_fact:
     php_fpm_pool_changed: >-
@@ -41,4 +52,5 @@
         php_fpm_pool_changed | default(false)
         or php_fpm_pool_template_result.changed | default(false)
         or php_fpm_pool_remove_result.changed | default(false)
+        or php_fpm_legacy_remove_result.changed | default(false)
       }}

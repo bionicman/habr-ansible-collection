@@ -31,6 +31,12 @@
             required_extensions:
               apcu: ""
               redis: "6.3.0"
+            fpm_pools:
+              application:
+                legacy_filenames:
+                  - application.conf
+                settings:
+                  user: web
 
     - name: Initialize invalid extension version result
       ansible.builtin.set_fact:
@@ -88,4 +94,37 @@
       ansible.builtin.assert:
         that:
           - php_missing_cli_rejected
+        quiet: true
+
+    - name: Initialize unsafe legacy pool filename result
+      ansible.builtin.set_fact:
+        php_unsafe_legacy_filename_rejected: false
+
+    - name: Reject an unsafe legacy pool filename
+      block:
+        - name: Validate an unsafe legacy pool filename
+          ansible.builtin.include_role:
+            name: php
+            tasks_from: validate_version
+          vars:
+            php_version_item:
+              key: "8.5"
+              value:
+                sapis:
+                  - fpm
+                fpm_pools:
+                  application:
+                    legacy_filenames:
+                      - ../application.conf
+                    settings:
+                      user: web
+      rescue:
+        - name: Record unsafe legacy pool filename rejection
+          ansible.builtin.set_fact:
+            php_unsafe_legacy_filename_rejected: true
+
+    - name: Verify unsafe legacy pool filename rejection
+      ansible.builtin.assert:
+        that:
+          - php_unsafe_legacy_filename_rejected
         quiet: true
