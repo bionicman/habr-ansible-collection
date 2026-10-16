@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-10-16
+
 ### Added
 - `signoz`: Install checksum-pinned SigNoz Core/UI and SigNoz OTel Collector
   release trees, manage native systemd services and configuration, and order
@@ -12,6 +14,28 @@
 - `otel_collector`: Install a pinned verified OpenTelemetry Collector Contrib
   Debian package and manage native config, environment, state directories,
   validation-gated restart, and the upstream systemd service.
+- `docker`: Install Docker Engine from the official APT repository, manage a
+  validated daemon configuration, and declare service and user access.
+- `memcached`: Manage isolated named instances through a systemd template and
+  validated per-instance configuration.
+- `packages`: Download checksum-pinned `.deb` artifacts into a deterministic
+  cache before installing them.
+- `nginx`: Configure location response timeouts and internal-only locations.
+- `php`: Retire explicitly declared legacy FPM pool files after materializing
+  their managed replacements.
+- `haproxy_sidecar`: Configure the HTTP log format.
+- `redis`: Configure the Sentinel failover timeout.
+
+### Fixed
+- `clickhouse`: Converge executable UDF lifecycle and system-log retention
+  state, metadata, and migration SQL.
+- `signoz`: Preserve release-root permissions and render the Alertmanager
+  environment correctly.
+- `nginx`: Render location proxy headers, retain distinct location modifiers,
+  coalesce repeated working-directory declarations, and preserve inherited
+  server fields while removing an overridden default server.
+- `memcached`: Preserve the established template-unit description during
+  adoption to avoid a cosmetic restart.
 
 ## [3.0.0] - 2026-09-10
 
