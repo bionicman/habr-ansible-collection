@@ -282,3 +282,39 @@
           - nginx_t_upstream.hosts[0].remark == 'second (last)'
         success_msg: "PASS: within input list, last occurrence of same key wins"
         fail_msg: "FAIL: upstream={{ nginx_t_upstream | to_nice_json }}"
+
+
+- name: "DEDUP | location modifier is part of location identity"
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - "../../../../roles/nginx/vars/server_runtime.yml"
+  vars:
+    nginx_only_servers: []
+    nginx_ip_sets: {}
+    nginx_server_location_presets: {}
+    nginx_server_location_preset_defaults: {}
+    nginx_server_maintenance: {}
+    _nginx_all_servers:
+      - name: myapp
+        server_name: myapp.example.com
+        locations:
+          - name: /
+            modifier: "="
+            return:
+              code: 302
+              url: /en/
+          - name: /
+            try_files: "$uri $uri/ =404"
+  tasks:
+    - name: Run materializer
+      ansible.builtin.include_tasks:
+        file: "{{ playbook_dir }}/../../../../roles/nginx/tasks/materialize_server_runtime.yml"
+
+    - name: Verify exact and prefix locations coexist
+      ansible.builtin.assert:
+        that:
+          - _nginx_server_runtime.myapp.locations | length == 2
+          - _nginx_server_runtime.myapp.locations | selectattr('modifier', 'defined') | list | length == 1
+          - _nginx_server_runtime.myapp.locations | rejectattr('modifier', 'defined') | list | length == 1
+        quiet: true
