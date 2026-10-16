@@ -48,6 +48,8 @@ php_versions:
     fpm_default_pool_enabled: false
     fpm_pools:
       application:
+        legacy_filenames:
+          - application.conf
         settings:
           user: web
           group: web
@@ -61,6 +63,11 @@ php_versions:
           pm.min_spare_servers: "1"
           pm.max_spare_servers: "3"
 ```
+
+`legacy_filenames` removes obsolete pool files from the same version's
+`pool.d` directory after the role has materialized the managed pool. Entries
+must be plain `.conf` filenames; paths and the role-owned filename are rejected.
+This supports adoption without leaving two files that declare the same pool.
 
 The Ubuntu archive provides its distribution PHP series. The Ondrej PPA is
 accepted only on releases currently published by that PPA. Use `unmanaged`

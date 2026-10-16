@@ -58,9 +58,18 @@
         or php_pool_item.value.settings | length > 0
       - php_pool_item.value.directories | default([]) is sequence
       - php_pool_item.value.directories | default([]) is not string
+      - php_pool_item.value.legacy_filenames | default([]) is sequence
+      - php_pool_item.value.legacy_filenames | default([]) is not string
+      - >-
+        php_pool_item.value.legacy_filenames | default([])
+        | reject('match', '^[A-Za-z0-9_.-]+\\.conf$') | list | length == 0
+      - >-
+        ('90-ansible-' ~ php_pool_item.key ~ '.conf')
+        not in php_pool_item.value.legacy_filenames | default([])
     fail_msg: >-
       FPM pools require a safe name, state present or absent, a settings map for
-      present pools, and an optional directories list.
+      present pools, an optional directories list, and safe legacy .conf
+      filenames that do not name the managed pool file.
   loop: "{{ php_version_item.value.fpm_pools | default({}) | dict2items }}"
   loop_control:
     loop_var: php_pool_item
