@@ -42,11 +42,30 @@
 - name: "Merge effective working directories"
   ansible.builtin.set_fact:
     _nginx_effective_working_dirs: >-
-      {{
+      {% set requested =
         __nginx_layouts_config[_nginx_active_layout].working_dirs
         + _nginx_server_runtime_cache_dirs
-        + (((nginx_working_dirs | trim) | from_yaml) if nginx_working_dirs is string else nginx_working_dirs)
-      }}
+        + (((nginx_working_dirs | trim) | from_yaml) if nginx_working_dirs is string else nginx_working_dirs) %}
+      {% set ns = namespace(by_path={}, order=[], result=[]) %}
+      {% for directory in requested %}
+      {% if directory.path not in ns.order %}
+      {% set ns.order = ns.order + [directory.path] %}
+      {% endif %}
+      {% set ns.by_path = ns.by_path | combine({directory.path: directory}, recursive=true) %}
+      {% endfor %}
+      {% for path in ns.order %}
+      {% set ns.result = ns.result + [ns.by_path[path]] %}
+      {% endfor %}
+      {{ ns.result | to_json }}
+  tags:
+    - nginx
+    - nginx-config
+    - nginx-servers
+    - user
+
+- name: "Normalize effective working directories"
+  ansible.builtin.set_fact:
+    _nginx_effective_working_dirs: "{{ (_nginx_effective_working_dirs | trim) | from_json }}"
   tags:
     - nginx
     - nginx-config
