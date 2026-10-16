@@ -1,0 +1,15 @@
+-d
+-u {{ item.user | default('memcache') }}
+-m {{ item.memory_mb | default(64) | int }}
+-c {{ item.max_connections | default(1024) | int }}
+-l {{ item.listen | default(['127.0.0.1']) | join(',') }}
+-p {{ item.port | default(11211) | int }}
+{% if item.socket is defined and item.socket %}
+-s {{ item.socket }}
+{% endif %}
+{% if item.socket_mode is defined and item.socket_mode %}
+-a {{ item.socket_mode }}
+{% endif %}
+{% for option in item.extra_options | default([]) %}
+{{ option }}
+{% endfor %}

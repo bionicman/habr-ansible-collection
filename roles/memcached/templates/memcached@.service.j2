@@ -1,0 +1,11 @@
+[Unit]
+Description=memcached-%i daemon
+After=network.target
+
+[Service]
+Type=simple
+ExecStart={{ memcached_wrapper_path }} {{ memcached_instance_config_dir }}/memcached_%i.conf
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
