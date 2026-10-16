@@ -508,7 +508,7 @@
       {% set explicit_locations = item.locations | default([]) %}
       {% set materialized_locations_merge = namespace(items=[], keys=[]) %}
       {% for location in ((derived_locations_ns.items + explicit_locations) | reverse) %}
-      {% set location_key = location.name if location.name is defined else '' %}
+      {% set location_key = ((location.modifier | default('')) ~ '|' ~ location.name) if location.name is defined else '' %}
       {% if location_key and location_key not in materialized_locations_merge.keys %}
       {% set materialized_locations_merge.items = [location] + materialized_locations_merge.items %}
       {% set materialized_locations_merge.keys = materialized_locations_merge.keys + [location_key] %}

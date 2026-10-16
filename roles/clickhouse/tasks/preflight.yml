@@ -1,0 +1,41 @@
+---
+- name: Inspect known legacy ClickHouse fragments
+  ansible.builtin.stat:
+    path: "{{ _clickhouse_legacy_path }}"
+  loop: "{{ _clickhouse_known_legacy_paths }}"
+  loop_control:
+    loop_var: _clickhouse_legacy_path
+    label: "{{ _clickhouse_legacy_path }}"
+  register: _clickhouse_legacy_files
+  check_mode: false
+
+- name: Reject legacy embedded Keeper with managed standalone Keeper
+  ansible.builtin.fail:
+    msg: >-
+      Legacy embedded Keeper config {{ _clickhouse_legacy_keeper_path }} is
+      present while the role is configured to manage standalone Keeper. This
+      combination is unsafe and unsupported;
+      clickhouse_legacy_config_acknowledged=true does not allow this conflict.
+      Migrate or remove the legacy keeper.xml before managing standalone Keeper.
+  when:
+    - clickhouse_keeper_config | length > 0
+    - >-
+      _clickhouse_legacy_files.results
+      | selectattr('_clickhouse_legacy_path', 'equalto', _clickhouse_legacy_keeper_path)
+      | selectattr('stat.exists')
+      | list
+      | length > 0
+
+- name: Require explicit acknowledgement of known legacy fragments
+  ansible.builtin.assert:
+    that:
+      - >-
+        clickhouse_legacy_config_acknowledged
+        or (_clickhouse_legacy_files.results
+            | selectattr('stat.exists') | list | length == 0)
+    fail_msg: >-
+      Known ansible-linuxhost ClickHouse fragments are present. The new role
+      will not delete or overwrite them and cannot infer whether their native
+      settings conflict. Review and migrate them, or set
+      clickhouse_legacy_config_acknowledged=true to accept coexistence.
+    quiet: true

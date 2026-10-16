@@ -122,6 +122,14 @@ __nginx_server_vhost_directive_specs:
       - "location"
     spacing: false
 
+  # internal;
+  internal:
+    directive: "internal"
+    renderer: "bare"
+    contexts:
+      - "location"
+    spacing: false
+
   # lingering_timeout time;
   lingering_timeout:
     directive: "lingering_timeout"
@@ -489,6 +497,8 @@ __nginx_server_vhost_block_specs:
     members:
       - client_body_timeout
       - client_max_body_size
+      - lingering_timeout
+      - send_timeout
       - limit_req
       - port_in_redirect
 
@@ -498,6 +508,7 @@ __nginx_server_vhost_block_specs:
     spacing: true
     members:
       - includes
+      - internal
       - set
 
   conditions:

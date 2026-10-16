@@ -20,6 +20,7 @@ Provisions dynamic HAProxy configuration fragments for sidecar load-balancing. T
 ### Services Configuration
 - `haproxy_sidecar_services`: A list of dictionaries defining available services. Each item requires a `name`, `bind_port`, and a list of `servers`.
 - `haproxy_sidecar_service_bind`: A list of strings (service names). Only services explicitly listed here will be deployed to the host.
+- `log_format`: Optional per-service HAProxy HTTP access-log format. When set, it is rendered as `log-format` for that listener instead of the role's default `option httplog`; it does not change global logging or other services.
 
 ### Default Timers
 Fallback timings for health checks if not explicitly defined at the service level:
@@ -44,6 +45,7 @@ Fallback timings for health checks if not explicitly defined at the service leve
           - name: "users_api"
             bind_port: 8081
             mode: "http"
+            log_format: "%ft %b/%s status=%ST bytes=%B duration_ms=%Tt client=%ci"
             servers:
               - name: "api_node_1"
                 inet_addr: "10.0.0.15"

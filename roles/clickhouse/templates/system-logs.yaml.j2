@@ -1,0 +1,13 @@
+{% for _clickhouse_system_log in _clickhouse_system_logs_effective | dict2items %}
+{% if _clickhouse_system_log.value.enabled %}
+{% if _clickhouse_system_log.value.ttl is defined %}
+{{ _clickhouse_system_log.key }}:
+  ttl: {{ _clickhouse_system_log.value.ttl | to_json }}
+{% else %}
+{{ _clickhouse_system_log.key }}: {}
+{% endif %}
+{% else %}
+{{ _clickhouse_system_log.key }}:
+  "@remove": remove
+{% endif %}
+{% endfor %}

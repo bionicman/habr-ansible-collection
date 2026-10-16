@@ -1,0 +1,42 @@
+---
+- name: Test Memcached instance contract
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    memcached_instance:
+      name: application_prod
+      memory_mb: 256
+      max_connections: 1024
+      listen:
+        - 127.0.0.1
+      port: 11211
+  tasks:
+    - name: Validate a normal instance
+      ansible.builtin.include_role:
+        name: memcached
+        tasks_from: validate_instance
+
+    - name: Initialize invalid name result
+      ansible.builtin.set_fact:
+        memcached_invalid_name_rejected: false
+
+    - name: Reject an unsafe instance name
+      block:
+        - name: Validate unsafe instance name
+          ansible.builtin.include_role:
+            name: memcached
+            tasks_from: validate_instance
+          vars:
+            memcached_instance:
+              name: "unsafe/name"
+      rescue:
+        - name: Record unsafe instance name rejection
+          ansible.builtin.set_fact:
+            memcached_invalid_name_rejected: true
+
+    - name: Verify unsafe instance name rejection
+      ansible.builtin.assert:
+        that:
+          - memcached_invalid_name_rejected
+        quiet: true

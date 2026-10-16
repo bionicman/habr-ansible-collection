@@ -1,0 +1,34 @@
+---
+- name: Test Docker daemon configuration rendering
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Render empty Docker daemon configuration
+      ansible.builtin.set_fact:
+        docker_empty_config_rendered: >-
+          {{ lookup('ansible.builtin.template', playbook_dir + '/../templates/daemon.json.j2') }}
+      vars:
+        docker_daemon_config: {}
+
+    - name: Verify empty Docker daemon configuration
+      ansible.builtin.assert:
+        that:
+          - docker_empty_config_rendered | from_json == {}
+        quiet: true
+
+    - name: Render populated Docker daemon configuration
+      ansible.builtin.set_fact:
+        docker_config_rendered: >-
+          {{ lookup('ansible.builtin.template', playbook_dir + '/../templates/daemon.json.j2') }}
+      vars:
+        docker_daemon_config:
+          live-restore: true
+          log-level: warn
+
+    - name: Verify populated Docker daemon configuration
+      ansible.builtin.assert:
+        that:
+          - (docker_config_rendered | from_json)['live-restore']
+          - (docker_config_rendered | from_json)['log-level'] == 'warn'
+        quiet: true

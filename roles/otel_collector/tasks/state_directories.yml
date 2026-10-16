@@ -1,0 +1,12 @@
+---
+- name: Create managed OpenTelemetry Collector state directory
+  ansible.builtin.file:
+    path: "{{ _otel_collector_directory.path }}"
+    state: directory
+    owner: "{{ _otel_collector_directory.owner }}"
+    group: "{{ _otel_collector_directory.group }}"
+    mode: "{{ _otel_collector_directory.mode }}"
+  loop: "{{ otel_collector_state_directories }}"
+  loop_control:
+    loop_var: _otel_collector_directory
+    label: "{{ _otel_collector_directory.path }}"

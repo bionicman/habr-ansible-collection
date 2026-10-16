@@ -1,0 +1,43 @@
+---
+- name: Verify Docker client and daemon
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/docker
+      - version
+  changed_when: false
+
+- name: Verify Docker Compose plugin
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/docker
+      - compose
+      - version
+  changed_when: false
+
+- name: Pull Docker smoke-test image
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/docker
+      - image
+      - pull
+      - "{{ docker_smoke_test_image }}"
+  changed_when: false
+  when:
+    - docker_smoke_test_enabled | bool
+    - >-
+      not docker_smoke_test_on_install_only | bool
+      or (docker_package_install | default({'changed': false})).changed
+
+- name: Run Docker smoke-test container
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/docker
+      - run
+      - --rm
+      - "{{ docker_smoke_test_image }}"
+  changed_when: false
+  when:
+    - docker_smoke_test_enabled | bool
+    - >-
+      not docker_smoke_test_on_install_only | bool
+      or (docker_package_install | default({'changed': false})).changed

@@ -1,0 +1,155 @@
+---
+- name: Test SigNoz rendering and lifecycle structure
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../vars/main.yml
+  vars:
+    signoz_install_root: "/tmp/example/home/web/signoz"
+    signoz_collector_install_root: "/tmp/example/home/web/signoz-ingester"
+    signoz_environment_file: "/etc/signoz/signoz.env"
+    signoz_collector_config_file: "/etc/signoz-ingester/config.yaml"
+    signoz_collector_manager_config_file: "/etc/signoz-ingester/manager.yaml"
+    signoz_collector_environment_file: "/etc/signoz-ingester/signoz-ingester.env"
+    signoz_state_dir: "/var/lib/signoz"
+    signoz_collector_copy_path: "/var/lib/signoz-ingester/collector-config.yaml"
+    signoz_postgres_dsn: "postgres://signoz:secret@postgres/signoz"
+    signoz_clickhouse_dsn: "tcp://signoz:secret@clickhouse:9000"
+    signoz_clickhouse_cluster: "cluster"
+    signoz_jwt_secret: "stable-test-secret"
+    signoz_core_environment:
+      SIGNOZ_ANALYTICS_ENABLED: "false"
+    signoz_collector_environment:
+      EXTRA_COLLECTOR_SETTING: "test"
+    signoz_collector_config:
+      receivers:
+        otlp: {}
+      service:
+        pipelines:
+          traces:
+            receivers: [otlp]
+    signoz_collector_manager_config:
+      server_endpoint: "ws://127.0.0.1:4320/v1/opamp"
+  tasks:
+    - name: Render inspected SigNoz artifacts
+      ansible.builtin.set_fact:
+        signoz_test_core_env: >-
+          {{ lookup('ansible.builtin.template', playbook_dir + '/../templates/environment.j2',
+             template_vars={'_signoz_environment': _signoz_core_managed_environment | combine(signoz_core_environment)}) }}
+        signoz_test_collector_yaml: >-
+          {{ lookup('ansible.builtin.template', playbook_dir + '/../templates/collector-config.yaml.j2') }}
+        signoz_test_manager_yaml: >-
+          {{ lookup('ansible.builtin.template', playbook_dir + '/../templates/collector-manager.yaml.j2') }}
+        signoz_test_core_unit: >-
+          {{ lookup('ansible.builtin.template', playbook_dir + '/../templates/signoz.service.j2') }}
+        signoz_test_collector_unit: >-
+          {{ lookup('ansible.builtin.template', playbook_dir + '/../templates/signoz-ingester.service.j2') }}
+        signoz_test_lifecycle: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/lifecycle.yml') | from_yaml }}
+        signoz_test_config_tasks: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/config.yml') | from_yaml }}
+        signoz_test_release_tasks: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/release.yml') | from_yaml }}
+        signoz_test_defaults: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../defaults/main.yml') | from_yaml }}
+
+    - name: Verify Core scalar path overrides and no synthetic list encoding
+      ansible.builtin.assert:
+        that:
+          - "'SIGNOZ_SQLSTORE_PROVIDER=\"postgres\"' in signoz_test_core_env"
+          - "'SIGNOZ_TOKENIZER_JWT_SECRET=\"stable-test-secret\"' in signoz_test_core_env"
+          # SigNoz list settings require an upstream-supported representation;
+          # indexed environment suffixes are not a valid list encoding.
+          - "'SIGNOZ_ALERTMANAGER_SIGNOZ_TEMPLATES_0=' not in signoz_test_core_env"
+          - "'SIGNOZ_PROMETHEUS_ACTIVE__QUERY__TRACKER_PATH=' in signoz_test_core_env"
+          - "'/tmp/example/home/web/signoz/current/web' in signoz_test_core_env"
+          - "'/tmp/example/home/web/signoz/current/templates/email' in signoz_test_core_env"
+          - "'WorkingDirectory=/tmp/example/home/web/signoz/current' in signoz_test_core_unit"
+          - "'ExecStart=/tmp/example/home/web/signoz/current/bin/signoz server' in signoz_test_core_unit"
+          - "'WorkingDirectory=/tmp/example/home/web/signoz-ingester/current' in signoz_test_collector_unit"
+          - "'/tmp/example/home/web/signoz-ingester/current/bin/signoz-otel-collector' in signoz_test_collector_unit"
+        quiet: true
+
+    - name: Verify native Collector YAML rendering
+      ansible.builtin.assert:
+        that:
+          - (signoz_test_collector_yaml | from_yaml).receivers.otlp == {}
+          - (signoz_test_collector_yaml | from_yaml).service.pipelines.traces.receivers == ['otlp']
+          - (signoz_test_manager_yaml | from_yaml).server_endpoint == 'ws://127.0.0.1:4320/v1/opamp'
+        quiet: true
+
+    - name: Verify secret file permissions and separate units
+      ansible.builtin.assert:
+        that:
+          - signoz_test_config_tasks[2]['ansible.builtin.template'].mode == '0640'
+          - signoz_test_config_tasks[2].no_log
+          - signoz_test_config_tasks[3]['ansible.builtin.template'].mode == '0640'
+          - signoz_test_config_tasks[3].no_log
+          - "'signoz-ingester.service' not in signoz_test_core_unit"
+          - "'signoz-migrator.service' not in signoz_test_core_unit + signoz_test_collector_unit"
+        quiet: true
+
+    - name: Verify migration and service ordering
+      ansible.builtin.assert:
+        that:
+          - signoz_test_defaults.signoz_migration_apply_timeout == '10m'
+          - signoz_test_lifecycle[0].name == 'Check SigNoz telemetry store migration readiness'
+          - signoz_test_lifecycle[1].name == 'Bootstrap SigNoz telemetry store migrations'
+          - signoz_test_lifecycle[2].name == 'Apply synchronous SigNoz telemetry store migrations'
+          - signoz_test_lifecycle[3].name == 'Start asynchronous SigNoz telemetry store migrations'
+          - signoz_test_lifecycle[4].name == 'Enable and converge SigNoz Core service'
+          - signoz_test_lifecycle[5].name == 'Wait for SigNoz Core readiness'
+          - signoz_test_lifecycle[6].name == 'Gate SigNoz ingester on synchronous migration completion'
+          - signoz_test_lifecycle[7].name == 'Enable and converge SigNoz ingester service'
+          - signoz_test_lifecycle[8].name == 'Wait for SigNoz Collector readiness'
+          - signoz_test_lifecycle[0]['ansible.builtin.command'].argv[1:] == ['migrate', 'ready']
+          - signoz_test_lifecycle[1]['ansible.builtin.command'].argv[1:] == ['migrate', 'bootstrap']
+          - signoz_test_lifecycle[2]['ansible.builtin.command'].argv[1:4] == ['migrate', 'sync', 'up']
+          - signoz_test_lifecycle[2]['ansible.builtin.command'].argv | length == 5
+          - >-
+            signoz_test_lifecycle[2]['ansible.builtin.command'].argv[4]
+            is match('^--timeout=[{][{] signoz_migration_apply_timeout [}][}]$')
+          - signoz_test_lifecycle[3]['ansible.builtin.command'].argv[1:4] == ['migrate', 'async', 'up']
+          - signoz_test_lifecycle[3]['ansible.builtin.command'].argv | length == 5
+          - >-
+            signoz_test_lifecycle[3]['ansible.builtin.command'].argv[4]
+            is match('^--timeout=[{][{] signoz_migration_apply_timeout [}][}]$')
+          - signoz_test_lifecycle[6]['ansible.builtin.command'].argv[1:] == ['migrate', 'sync', 'check']
+          - "'migrate async check' not in (signoz_test_lifecycle | string)"
+          - "'_signoz_core_' in signoz_test_lifecycle[4]['ansible.builtin.systemd_service'].state"
+          - "'_signoz_collector_' not in signoz_test_lifecycle[4]['ansible.builtin.systemd_service'].state"
+          - "'_signoz_collector_' in signoz_test_lifecycle[7]['ansible.builtin.systemd_service'].state"
+          - "'_signoz_core_' not in signoz_test_lifecycle[7]['ansible.builtin.systemd_service'].state"
+        quiet: true
+
+    - name: Verify atomic archive and check-mode structure
+      ansible.builtin.assert:
+        that:
+          - >-
+            '_signoz_release_tempdir.path' in
+            (signoz_test_release_tasks[11].block[2]['ansible.builtin.command'].argv | string)
+          - signoz_test_release_tasks[11].block[6].name.startswith('Set traversable release root permissions')
+          - signoz_test_release_tasks[11].block[7].name.startswith('Write release marker')
+          - signoz_test_release_tasks[11].block[8].name.startswith('Atomically publish release')
+          - signoz_test_release_tasks[11].block[6]['ansible.builtin.file'].mode == '0755'
+          - not (signoz_test_release_tasks[11].block[6]['ansible.builtin.file'].recurse | default(false))
+          - signoz_test_release_tasks[7]['ansible.builtin.file'].mode == '0755'
+          - not (signoz_test_release_tasks[7]['ansible.builtin.file'].recurse | default(false))
+          - signoz_test_release_tasks[7].when | length == 2
+          - signoz_test_release_tasks[14].name.startswith('Converge current symlink')
+          - signoz_test_release_tasks[12].changed_when
+          - signoz_test_lifecycle[0].when == 'not ansible_check_mode'
+          - signoz_test_lifecycle[4].when == 'not ansible_check_mode'
+          - signoz_test_lifecycle[8].when == 'not ansible_check_mode'
+        quiet: true
+
+    - name: Verify out-of-scope implementations are absent
+      ansible.builtin.assert:
+        that:
+          - "'ufw' not in (signoz_test_lifecycle | string)"
+          - "'iptables' not in (signoz_test_lifecycle | string)"
+          - "'postgresql_' not in (signoz_test_lifecycle | string)"
+          - "'clickhouse-server' not in (signoz_test_lifecycle | string)"
+          - "'histogramQuantile' not in (signoz_test_lifecycle | string)"
+        quiet: true

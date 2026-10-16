@@ -1,0 +1,17 @@
+---
+- name: Exercise invalid executable UDF contract
+  block:
+    - name: Validate invalid executable UDF contract
+      ansible.builtin.include_role:
+        name: clickhouse
+        tasks_from: validate
+      vars:
+        clickhouse_executable_udfs: "{{ clickhouse_test_invalid_udf_case.udfs }}"
+  rescue:
+    - name: Record invalid executable UDF contract rejection
+      ansible.builtin.set_fact:
+        clickhouse_test_invalid_udfs_rejected: >-
+          {{
+            clickhouse_test_invalid_udfs_rejected
+            + [clickhouse_test_invalid_udf_case.label]
+          }}

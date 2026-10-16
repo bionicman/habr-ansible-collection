@@ -32,7 +32,9 @@ Detailed documentation for each role is available in its respective `roles/<name
 Some roles may also include a role-local `DEVELOPMENT.md` with internal design notes and contributor guidance for that specific role.
 
 - `apt_repo`: Helper role to manage APT repositories (supports legacy lists and deb822 sources).
+- `clickhouse`: Installs exact ClickHouse Server packages, manages native config fragments, and optionally manages local ClickHouse Keeper.
 - `dell_openmanage`: Configures Dell OpenManage iSM APT repository and installs Dell iSM packages.
+- `docker`: Installs Docker Engine from Docker's official APT repository and manages a baseline daemon configuration.
 - `garagehq`: Installs and configures [Garage](https://garagehq.deuxfleurs.fr/) S3-compatible storage.
 - `geoip_maxmind`: Installs `geoipupdate` and manages MaxMind GeoIP databases without consumer coupling.
 - `haproxy`: Installs HAProxy and configures modular `conf.d` directory structure.
@@ -40,11 +42,14 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `locale`: Declarative management of generated system locales and default `LANG`.
 - `mariadb`: Installs and configures MariaDB Community Server from its upstream repository.
 - `mariadb_assets`: Manages MariaDB databases and application accounts.
+- `memcached`: Manages isolated named Memcached instances with a systemd
+  template unit.
 - `mongodb`: Installs MongoDB Community Server with optional authorization and replica-set bootstrap.
 - `mongodb_assets`: Manages MongoDB application users and database-scoped privileges.
 - `netfilter`: Declarative `iptables` and `ipset` management via `netfilter-persistent`.
 - `nginx`: Installs and configures Nginx using a layout-driven approach (Debian/Upstream).
 - `nodejs`: Declarative system and user Node.js environments through Ubuntu, NodeSource or NVM.
+- `otel_collector`: Installs and manages OpenTelemetry Collector Contrib from a verified official Debian package.
 - `packages`: Declarative management of APT packages and .deb URLs.
 - `php`: Installs and configures parallel PHP CLI and FPM versions.
 - `postgres`: Installs and configures a standalone PostgreSQL server from PGDG.
@@ -52,6 +57,7 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `python_venv`: Creates application Python virtual environments with pinned dependencies.
 - `qdrant`: Installs a pinned Qdrant Debian package and manages a standalone service.
 - `redis`: Installs Redis Server and optional Sentinel without replacing package defaults.
+- `signoz`: Installs pinned SigNoz Community Core and Collector archives as ordered native systemd services.
 - `ssh_authorized_keys`: Manages SSH public keys through catalogs, groups and per-user contracts.
 - `systemd_logind`: Manages `systemd-logind` configuration and user lingering.
 - `systemd_unit`: Declarative lifecycle management for one system or user unit.

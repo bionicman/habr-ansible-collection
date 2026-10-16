@@ -1,0 +1,3 @@
+{% set _keeper_server = {'@replace': 'replace'} | combine(clickhouse_keeper_config.keeper_server, recursive=true) %}
+{% set _keeper_config = clickhouse_keeper_config | combine({'keeper_server': _keeper_server}, recursive=false) %}
+{{ _keeper_config | to_nice_yaml(indent=2, sort_keys=false) }}

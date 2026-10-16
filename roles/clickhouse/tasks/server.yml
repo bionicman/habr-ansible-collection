@@ -1,0 +1,126 @@
+---
+- name: Deploy role-owned ClickHouse Server configuration
+  ansible.builtin.template:
+    src: server.yaml.j2
+    dest: "{{ _clickhouse_server_fragment_path }}"
+    owner: root
+    group: "{{ _clickhouse_group }}"
+    mode: "0640"
+    validate: "{{ _clickhouse_validation_helper_path }} %s"
+  register: _clickhouse_server_config_file
+  no_log: true
+  notify: Restart ClickHouse Server
+
+- name: Manage ClickHouse system-log retention policy
+  ansible.builtin.include_tasks: system_logs.yml
+
+- name: Deploy role-owned ClickHouse users configuration
+  ansible.builtin.template:
+    src: users.yaml.j2
+    dest: "{{ _clickhouse_users_fragment_path }}"
+    owner: root
+    group: "{{ _clickhouse_group }}"
+    mode: "0640"
+    validate: "{{ _clickhouse_validation_helper_path }} %s"
+  register: _clickhouse_users_config_file
+  no_log: true
+  notify: Restart ClickHouse Server
+
+- name: Parse effective ClickHouse Server configuration before restart
+  ansible.builtin.command:
+    argv:
+      - "{{ _clickhouse_extract_binary_path }}"
+      - "--config-file={{ _clickhouse_server_config_path }}"
+      - --key=path
+  changed_when: false
+  no_log: true
+  when:
+    - not ansible_check_mode
+    - >-
+      _clickhouse_server_config_file.changed
+      or _clickhouse_system_logs_config_file.changed | default(false)
+      or _clickhouse_packages_changed
+      or _clickhouse_udfs_changed | default(false)
+
+- name: Parse effective ClickHouse users configuration before restart
+  ansible.builtin.command:
+    argv:
+      - "{{ _clickhouse_extract_binary_path }}"
+      - "--config-file={{ _clickhouse_server_config_path }}"
+      - --users
+      - --key=__habr_validation__
+      - --try
+  changed_when: false
+  no_log: true
+  when:
+    - not ansible_check_mode
+    - >-
+      _clickhouse_users_config_file.changed
+      or _clickhouse_packages_changed
+
+- name: Queue ClickHouse Server restart after package version change
+  ansible.builtin.debug:
+    msg: ClickHouse package version changed; Server restart is required.
+  changed_when: true
+  notify: Restart ClickHouse Server
+  when:
+    - not ansible_check_mode
+    - _clickhouse_packages_changed
+
+- name: Apply validated ClickHouse Server restart
+  ansible.builtin.meta: flush_handlers
+
+- name: Converge package-provided ClickHouse Server service lifecycle
+  ansible.builtin.systemd_service:
+    name: "{{ _clickhouse_server_service_name }}"
+    enabled: "{{ clickhouse_server_service_enabled }}"
+    state: "{{ clickhouse_server_service_state }}"
+
+- name: Verify ClickHouse Server readiness with clickhouse-client
+  ansible.builtin.command:
+    argv: >-
+      {{
+        [_clickhouse_client_binary_path,
+         '--host', clickhouse_server_readiness.host | string,
+         '--port', clickhouse_server_readiness.port | string,
+         '--connect_timeout', clickhouse_server_readiness.get('connect_timeout', 5) | string,
+         '--query', clickhouse_server_readiness.get('query', 'SELECT 1')]
+        + (['--user', clickhouse_server_readiness.user | string]
+           if clickhouse_server_readiness.user is defined else [])
+        + (['--password', clickhouse_server_readiness.password | string]
+           if clickhouse_server_readiness.password is defined else [])
+        + (['--database', clickhouse_server_readiness.database | string]
+           if clickhouse_server_readiness.database is defined else [])
+        + (['--secure'] if clickhouse_server_readiness.get('secure', false) else [])
+      }}
+  register: _clickhouse_server_readiness_result
+  changed_when: false
+  failed_when: false
+  retries: "{{ clickhouse_server_readiness.get('retries', 12) }}"
+  delay: "{{ clickhouse_server_readiness.get('delay', 5) }}"
+  until:
+    - _clickhouse_server_readiness_result.rc == 0
+    - >-
+      _clickhouse_server_readiness_result.stdout | trim
+      == clickhouse_server_readiness.get('expected_output', '1') | string
+  no_log: "{{ clickhouse_server_readiness.password is defined }}"
+  when:
+    - not ansible_check_mode
+    - clickhouse_server_service_state == 'started'
+    - clickhouse_server_readiness | length > 0
+
+- name: Record applied ClickHouse system-log policy
+  ansible.builtin.copy:
+    content: "{{ _clickhouse_system_logs_policy_hash }}\n"
+    dest: "{{ _clickhouse_system_logs_state_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  no_log: true
+  when:
+    - clickhouse_system_logs_manage
+    - _clickhouse_system_logs_migration_required | default(false)
+    - not ansible_check_mode
+
+- name: Verify executable UDF runtime registration
+  ansible.builtin.include_tasks: verify_udfs.yml

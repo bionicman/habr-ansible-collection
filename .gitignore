@@ -2,3 +2,5 @@
 .aider*
 .ansible/
 .tox/
+
+.DS_Store

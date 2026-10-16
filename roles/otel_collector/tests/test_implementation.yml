@@ -1,0 +1,86 @@
+---
+- name: Test OpenTelemetry Collector role composition and lifecycle
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Load OpenTelemetry Collector implementation files
+      ansible.builtin.set_fact:
+        otel_collector_test_package_tasks: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/package.yml') | from_yaml }}
+        otel_collector_test_config_tasks: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/config.yml') | from_yaml }}
+        otel_collector_test_main_tasks: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../tasks/main.yml') | from_yaml }}
+        otel_collector_test_handlers: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../handlers/main.yml') | from_yaml }}
+        otel_collector_test_role_sources: >-
+          {{
+            lookup('ansible.builtin.file', playbook_dir + '/../tasks/package.yml')
+            ~ lookup('ansible.builtin.file', playbook_dir + '/../tasks/main.yml')
+            ~ lookup('ansible.builtin.file', playbook_dir + '/../tasks/config.yml')
+          }}
+        otel_collector_test_defaults: >-
+          {{ lookup('ansible.builtin.file', playbook_dir + '/../defaults/main.yml') | from_yaml }}
+
+    - name: Verify verified package contract reuse
+      ansible.builtin.assert:
+        that:
+          - otel_collector_test_package_tasks | length == 1
+          - "'ansible.builtin.include_role' in otel_collector_test_package_tasks[0]"
+          - >-
+            otel_collector_test_package_tasks[0]['ansible.builtin.include_role'].name
+            == 'habr.linuxhost.packages'
+          - >-
+            otel_collector_test_package_tasks[0].vars.packages_install_urls | length == 1
+          - >-
+            'otel_collector_package'
+            in otel_collector_test_package_tasks[0].vars.packages_install_urls[0]
+          - "'ansible.builtin.get_url' not in otel_collector_test_role_sources"
+          - "'ansible.builtin.apt' not in otel_collector_test_role_sources"
+        quiet: true
+
+    - name: Verify validation gates handler flush and restart
+      ansible.builtin.assert:
+        that:
+          - >-
+            otel_collector_test_config_tasks[0].notify == 'Restart OpenTelemetry Collector'
+          - >-
+            otel_collector_test_config_tasks[1].notify == 'Restart OpenTelemetry Collector'
+          - "'ansible.builtin.command' in otel_collector_test_config_tasks[2]"
+          - otel_collector_test_config_tasks[2].changed_when == false
+          - >-
+            otel_collector_test_main_tasks[7]['ansible.builtin.meta'] == 'flush_handlers'
+          - >-
+            otel_collector_test_handlers[0]['ansible.builtin.systemd_service'].state == 'restarted'
+          - "'not ansible_check_mode' in otel_collector_test_handlers[0].when"
+        quiet: true
+
+    - name: Verify environment permissions and upstream lifecycle ownership
+      ansible.builtin.assert:
+        that:
+          - >-
+            otel_collector_test_config_tasks[0]['ansible.builtin.template'].mode == '0600'
+          - otel_collector_test_config_tasks[0].no_log == true
+          - >-
+            otel_collector_test_config_tasks[1]['ansible.builtin.template'].mode == '0640'
+          - "'systemd_unit' not in otel_collector_test_role_sources"
+        quiet: true
+
+    - name: Verify defaults contain no consumer infrastructure policy
+      ansible.builtin.assert:
+        that:
+          - otel_collector_test_defaults.otel_collector_version == '0.160.0'
+          - >-
+            otel_collector_test_defaults.otel_collector_package.url
+            == 'https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.160.0/otelcol-contrib_0.160.0_linux_amd64.deb'
+          - >-
+            otel_collector_test_defaults.otel_collector_package.checksum
+            == 'sha256:44c03585187c19476f1d2fe65cbdc1c80a3f6d5bc9dadf457bec9e677c655934'
+          - >-
+            otel_collector_test_defaults.otel_collector_package.filename
+            == 'otelcol-contrib_0.160.0_linux_amd64.deb'
+          - otel_collector_test_defaults.otel_collector_config == {}
+          - otel_collector_test_defaults.otel_collector_environment == {}
+          - otel_collector_test_defaults.otel_collector_state_directories == []
+        quiet: true

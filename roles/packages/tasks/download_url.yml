@@ -1,0 +1,41 @@
+---
+- name: Inspect direct package cache directory
+  ansible.builtin.stat:
+    path: "{{ _packages_install_url_entry_cache_dir }}"
+  register: _packages_install_url_cache_directory
+  check_mode: false
+
+- name: Create direct package cache directory
+  ansible.builtin.file:
+    path: "{{ _packages_install_url_entry_cache_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Download verified direct package artifact
+  ansible.builtin.get_url:
+    url: "{{ _packages_install_url }}"
+    dest: "{{ _packages_install_url_path }}"
+    checksum: "{{ _packages_install_url_checksum }}"
+    mode: "0644"
+  register: _packages_install_url_download
+  when:
+    - not ansible_check_mode or _packages_install_url_cache_directory.stat.exists
+
+- name: Inspect cached direct package artifact
+  ansible.builtin.stat:
+    path: "{{ _packages_install_url_path }}"
+    checksum_algorithm: sha256
+  register: _packages_install_url_cached
+  check_mode: false
+
+- name: Report direct package artifact pending download in check mode
+  ansible.builtin.debug:
+    msg: >-
+      The verified package artifact will be downloaded to
+      {{ _packages_install_url_path }} during a normal run.
+  changed_when: true
+  when:
+    - ansible_check_mode
+    - not _packages_install_url_cached.stat.exists or
+      _packages_install_url_cached.stat.checksum |
+      default('') != _packages_install_url_checksum | regex_replace('^sha256:', '')

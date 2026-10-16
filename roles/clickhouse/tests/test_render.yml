@@ -1,0 +1,126 @@
+---
+- name: Test ClickHouse native rendering
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    clickhouse_server_config:
+      listen_host:
+        - 127.0.0.1
+      tcp_port: 9000
+      remote_servers:
+        synthetic_analytics:
+          shard:
+            - replica:
+                - host: node-one.example.invalid
+                  port: 9000
+      macros:
+        shard: "02"
+        replica: "03"
+    clickhouse_users_config:
+      profiles:
+        synthetic_readonly:
+          readonly: 1
+      quotas:
+        synthetic: {}
+      users:
+        synthetic:
+          password_sha256_hex: synthetic-secret-hash
+          networks:
+            ip: [127.0.0.1/32]
+          profile: synthetic_readonly
+          quota: synthetic
+    clickhouse_keeper_config:
+      listen_host: 127.0.0.1
+      keeper_server:
+        tcp_port: 19181
+        server_id: 17
+        log_storage_path: /var/lib/clickhouse/coordination/logs
+        snapshot_storage_path: /var/lib/clickhouse/coordination/snapshots
+        raft_configuration:
+          server:
+            - id: 17
+          hostname: keeper.example.invalid
+          port: 19234
+    _clickhouse_system_logs_effective: {}
+  tasks:
+    - name: Create temporary ClickHouse rendering directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: habr-clickhouse-
+      register: clickhouse_test_render_root
+
+    - name: Render ClickHouse artifacts first pass
+      ansible.builtin.template:
+        src: "{{ playbook_dir | dirname }}/templates/{{ _clickhouse_render_item.src }}"
+        dest: "{{ clickhouse_test_render_root.path }}/{{ _clickhouse_render_item.dest }}"
+        mode: "0640"
+      loop:
+        - src: server.yaml.j2
+          dest: 90-habr-clickhouse.yaml
+        - src: users.yaml.j2
+          dest: 90-habr-clickhouse-users.yaml
+        - src: keeper.yaml.j2
+          dest: 90-habr-clickhouse-keeper.yaml
+      loop_control:
+        loop_var: _clickhouse_render_item
+      register: clickhouse_test_first_render
+      no_log: true
+
+    - name: Render ClickHouse artifacts second pass
+      ansible.builtin.template:
+        src: "{{ playbook_dir | dirname }}/templates/{{ _clickhouse_render_item.src }}"
+        dest: "{{ clickhouse_test_render_root.path }}/{{ _clickhouse_render_item.dest }}"
+        mode: "0640"
+      loop:
+        - src: server.yaml.j2
+          dest: 90-habr-clickhouse.yaml
+        - src: users.yaml.j2
+          dest: 90-habr-clickhouse-users.yaml
+        - src: keeper.yaml.j2
+          dest: 90-habr-clickhouse-keeper.yaml
+      loop_control:
+        loop_var: _clickhouse_render_item
+      register: clickhouse_test_second_render
+      no_log: true
+
+    - name: Read rendered ClickHouse artifacts
+      ansible.builtin.slurp:
+        src: "{{ clickhouse_test_render_root.path }}/{{ _clickhouse_rendered_file }}"
+      loop:
+        - 90-habr-clickhouse.yaml
+        - 90-habr-clickhouse-users.yaml
+        - 90-habr-clickhouse-keeper.yaml
+      loop_control:
+        loop_var: _clickhouse_rendered_file
+      register: clickhouse_test_rendered
+      no_log: true
+
+    - name: Materialize parsed ClickHouse rendering
+      ansible.builtin.set_fact:
+        clickhouse_test_rendered_server: >-
+          {{ clickhouse_test_rendered.results[0].content | b64decode | from_yaml }}
+        clickhouse_test_rendered_users: >-
+          {{ clickhouse_test_rendered.results[1].content | b64decode | from_yaml }}
+        clickhouse_test_rendered_keeper: >-
+          {{ clickhouse_test_rendered.results[2].content | b64decode | from_yaml }}
+      no_log: true
+
+    - name: Verify native rendering and unchanged second pass
+      ansible.builtin.assert:
+        that:
+          - clickhouse_test_rendered_server == clickhouse_server_config
+          - clickhouse_test_rendered_users == clickhouse_users_config
+          - clickhouse_test_rendered_keeper.listen_host == '127.0.0.1'
+          - clickhouse_test_rendered_keeper.keeper_server.server_id == 17
+          - clickhouse_test_rendered_keeper.keeper_server['@replace'] == 'replace'
+          - clickhouse_test_first_render.results | selectattr('changed') | list | length == 3
+          - clickhouse_test_second_render.results | selectattr('changed') | list | length == 0
+        quiet: true
+      no_log: true
+
+    - name: Remove temporary ClickHouse rendering directory
+      ansible.builtin.file:
+        path: "{{ clickhouse_test_render_root.path }}"
+        state: absent
+      changed_when: false

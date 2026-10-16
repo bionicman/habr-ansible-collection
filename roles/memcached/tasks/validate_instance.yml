@@ -1,0 +1,24 @@
+---
+- name: "Validate Memcached instance | {{ memcached_instance.name | default('unnamed') }}"
+  ansible.builtin.assert:
+    that:
+      - memcached_instance is mapping
+      - memcached_instance.name is defined
+      - memcached_instance.name is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+      - memcached_instance.state | default('present') in ['present', 'absent']
+      - memcached_instance.enabled | default(true) is boolean
+      - memcached_instance.service_state | default('started') in ['started', 'stopped']
+      - memcached_instance.memory_mb | default(64) | int > 0
+      - memcached_instance.max_connections | default(1024) | int > 0
+      - memcached_instance.port | default(11211) | int > 0
+      - memcached_instance.port | default(11211) | int < 65536
+      - memcached_instance.listen | default(['127.0.0.1']) is sequence
+      - memcached_instance.listen | default(['127.0.0.1']) is not string
+      - memcached_instance.extra_options | default([]) is sequence
+      - memcached_instance.extra_options | default([]) is not string
+    fail_msg: >-
+      Each Memcached instance requires a systemd-safe name, supported lifecycle
+      values, positive resource limits, a valid TCP port and list-valued listen
+      and extra_options fields.
+  tags:
+    - memcached

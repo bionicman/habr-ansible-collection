@@ -1,0 +1,42 @@
+---
+- name: Ensure Docker configuration directory exists
+  ansible.builtin.file:
+    path: "{{ docker_daemon_config_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Inspect Docker daemon binary
+  ansible.builtin.stat:
+    path: /usr/bin/dockerd
+  register: docker_daemon_binary
+
+- name: Require Docker daemon binary after package installation
+  ansible.builtin.assert:
+    that:
+      - docker_daemon_binary.stat.exists
+      - docker_daemon_binary.stat.executable
+    fail_msg: Docker packages did not provide an executable /usr/bin/dockerd.
+  when: not ansible_check_mode
+
+- name: Deploy validated Docker daemon configuration
+  ansible.builtin.template:
+    src: daemon.json.j2
+    dest: "{{ docker_daemon_config_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/bin/dockerd --validate --config-file=%s
+  notify: Restart Docker
+  when: docker_daemon_binary.stat.exists
+
+- name: Report pending Docker daemon configuration in check mode
+  ansible.builtin.debug:
+    msg: >-
+      Docker daemon configuration will be validated and installed at
+      {{ docker_daemon_config_path }} after dockerd is installed.
+  changed_when: true
+  when:
+    - ansible_check_mode
+    - not docker_daemon_binary.stat.exists

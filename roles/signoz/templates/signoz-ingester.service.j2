@@ -1,0 +1,19 @@
+[Unit]
+Description=SigNoz OTel Collector ingester
+Documentation=https://signoz.io/docs/
+After=network-online.target signoz.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ _signoz_user }}
+Group={{ _signoz_group }}
+WorkingDirectory={{ signoz_collector_install_root }}/current
+EnvironmentFile={{ signoz_collector_environment_file }}
+ExecStart={{ signoz_collector_install_root }}/current/bin/signoz-otel-collector --config={{ signoz_collector_config_file }} --manager-config={{ signoz_collector_manager_config_file }} --copy-path={{ signoz_collector_copy_path }}
+KillMode=mixed
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

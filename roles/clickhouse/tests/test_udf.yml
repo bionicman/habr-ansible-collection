@@ -1,0 +1,211 @@
+---
+- name: Test ClickHouse executable UDF lifecycle
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  vars:
+    clickhouse_test_udf_one:
+      name: histogramQuantile
+      artifact: {}
+      archive_member: histogram-quantile
+      executable_name: histogramQuantile
+      function_config:
+        function:
+          name: histogramQuantile
+          type: executable
+          command: ./histogramQuantile
+          format: CSV
+          argument:
+            - name: buckets
+              type: Array(Float64)
+            - name: counts
+              type: Array(Float64)
+            - name: quantile
+              type: Float64
+          return_type: Float64
+    clickhouse_test_udf_two:
+      name: syntheticAdd
+      artifact: {}
+      archive_member: nested/synthetic-add
+      executable_name: syntheticAdd
+      function_config:
+        function:
+          name: syntheticAdd
+          type: executable
+          command: ./syntheticAdd --csv
+          format: CSV
+          argument:
+            - name: left
+              type: Float64
+            - name: right
+              type: Float64
+          return_type: Float64
+  tasks:
+    - name: Create temporary ClickHouse executable UDF fixture root
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: habr-clickhouse-udf-test-
+      register: clickhouse_test_udf_root
+
+    - name: Exercise ClickHouse executable UDF lifecycle
+      block:
+        - name: Create synthetic executable UDF fixture directories
+          ansible.builtin.file:
+            path: "{{ clickhouse_test_fixture_dir }}"
+            state: directory
+            mode: "0755"
+          loop:
+            - "{{ clickhouse_test_udf_root.path }}/source/nested"
+            - "{{ clickhouse_test_udf_root.path }}/cache"
+            - "{{ clickhouse_test_udf_root.path }}/config"
+          loop_control:
+            loop_var: clickhouse_test_fixture_dir
+
+        - name: Create synthetic executable UDF archive members
+          ansible.builtin.copy:
+            content: "#!/bin/sh\nprintf '%s\\n' synthetic\n"
+            dest: "{{ clickhouse_test_udf_root.path }}/source/{{ clickhouse_test_fixture_member }}"
+            mode: "0755"
+          loop:
+            - histogram-quantile
+            - nested/synthetic-add
+          loop_control:
+            loop_var: clickhouse_test_fixture_member
+
+        - name: Build synthetic executable UDF archive
+          ansible.builtin.command:
+            argv:
+              - zip
+              - -q
+              - "{{ clickhouse_test_udf_root.path }}/udfs.zip"
+              - histogram-quantile
+              - nested/synthetic-add
+            chdir: "{{ clickhouse_test_udf_root.path }}/source"
+          changed_when: false
+
+        - name: Calculate synthetic executable UDF archive checksum
+          ansible.builtin.stat:
+            path: "{{ clickhouse_test_udf_root.path }}/udfs.zip"
+            checksum_algorithm: sha256
+          register: clickhouse_test_udf_archive
+
+        - name: Create synthetic YAML validation helper
+          ansible.builtin.copy:
+            content: "#!/bin/sh\nexit 0\n"
+            dest: "{{ clickhouse_test_udf_root.path }}/validate-yaml"
+            mode: "0755"
+
+        - name: Materialize executable UDF test contract
+          ansible.builtin.set_fact:
+            clickhouse_executable_udfs:
+              - "{{ clickhouse_test_udf_one | combine({'artifact': clickhouse_test_udf_artifact}) }}"
+              - "{{ clickhouse_test_udf_two | combine({'artifact': clickhouse_test_udf_artifact}) }}"
+          vars:
+            clickhouse_test_udf_artifact:
+              url: "file://{{ clickhouse_test_udf_root.path }}/udfs.zip"
+              checksum: "sha256:{{ clickhouse_test_udf_archive.stat.checksum }}"
+
+        - name: Install synthetic executable UDFs first pass
+          ansible.builtin.include_role:
+            name: clickhouse
+            tasks_from: udf
+          vars: &udf_test_internal_vars
+            _clickhouse_udf_cache_dir: "{{ clickhouse_test_udf_root.path }}/cache"
+            _clickhouse_user_scripts_dir: "{{ clickhouse_test_udf_root.path }}/user_scripts"
+            _clickhouse_udf_config_dir: "{{ clickhouse_test_udf_root.path }}/config"
+            _clickhouse_validation_helper_path: "{{ clickhouse_test_udf_root.path }}/validate-yaml"
+            _clickhouse_udf_executable_owner: "{{ clickhouse_test_udf_root.owner }}"
+            _clickhouse_udf_executable_group: "{{ lookup('ansible.builtin.pipe', 'id -gn') }}"
+            _clickhouse_udf_cache_owner: "{{ clickhouse_test_udf_root.owner }}"
+            _clickhouse_udf_cache_group: "{{ lookup('ansible.builtin.pipe', 'id -gn') }}"
+            _clickhouse_user: "{{ clickhouse_test_udf_root.owner }}"
+            _clickhouse_group: "{{ lookup('ansible.builtin.pipe', 'id -gn') }}"
+            _clickhouse_udf_manage_file_ownership: false
+
+        - name: Record first executable UDF change state
+          ansible.builtin.set_fact:
+            clickhouse_test_udf_first_changed: "{{ _clickhouse_udfs_changed }}"
+            clickhouse_test_udf_directory_first_changed: >-
+              {{ _clickhouse_user_scripts_directory.changed }}
+
+        - name: Install synthetic executable UDFs second pass
+          ansible.builtin.include_role:
+            name: clickhouse
+            tasks_from: udf
+          vars: *udf_test_internal_vars
+
+        - name: Inspect ClickHouse executable UDF directory
+          ansible.builtin.stat:
+            path: "{{ clickhouse_test_udf_root.path }}/user_scripts"
+          register: clickhouse_test_udf_directory
+
+        - name: Inspect installed synthetic executable UDFs
+          ansible.builtin.stat:
+            path: "{{ clickhouse_test_udf_root.path }}/user_scripts/{{ clickhouse_test_executable }}"
+          loop:
+            - histogramQuantile
+            - syntheticAdd
+          loop_control:
+            loop_var: clickhouse_test_executable
+          register: clickhouse_test_installed_udfs
+
+        - name: Read rendered synthetic executable UDF configs
+          ansible.builtin.slurp:
+            src: >-
+              {{ clickhouse_test_udf_root.path }}/config/90-habr-clickhouse-{{ clickhouse_test_function }}_function.yaml
+          loop:
+            - histogramQuantile
+            - syntheticAdd
+          loop_control:
+            loop_var: clickhouse_test_function
+          register: clickhouse_test_udf_configs
+
+        - name: Inspect rendered synthetic executable UDF configs
+          ansible.builtin.stat:
+            path: >-
+              {{ clickhouse_test_udf_root.path }}/config/90-habr-clickhouse-{{ clickhouse_test_function }}_function.yaml
+          loop:
+            - histogramQuantile
+            - syntheticAdd
+          loop_control:
+            loop_var: clickhouse_test_function
+          register: clickhouse_test_udf_config_files
+
+        - name: Verify multiple UDF rendering, mode, and idempotence
+          ansible.builtin.assert:
+            that:
+              - clickhouse_test_udf_first_changed
+              - clickhouse_test_udf_directory_first_changed
+              - not _clickhouse_udfs_changed
+              - not _clickhouse_user_scripts_directory.changed
+              - clickhouse_test_udf_directory.stat.exists
+              - clickhouse_test_udf_directory.stat.isdir
+              - clickhouse_test_udf_directory.stat.pw_name == clickhouse_test_udf_root.owner
+              - clickhouse_test_udf_directory.stat.gr_name == lookup('ansible.builtin.pipe', 'id -gn')
+              - clickhouse_test_udf_directory.stat.mode == '0750'
+              - clickhouse_test_installed_udfs.results | selectattr('stat.exists') | list | length == 2
+              - clickhouse_test_installed_udfs.results | map(attribute='stat.mode') | unique | list == ['0750']
+              - clickhouse_test_installed_udfs.results | map(attribute='stat.pw_name') | unique | list == [clickhouse_test_udf_root.owner]
+              - clickhouse_test_installed_udfs.results | map(attribute='stat.gr_name') | unique | list == [lookup('ansible.builtin.pipe', 'id -gn')]
+              - clickhouse_test_udf_config_files.results | map(attribute='stat.mode') | unique | list == ['0640']
+              - clickhouse_test_udf_config_files.results | map(attribute='stat.pw_name') | unique | list == [clickhouse_test_udf_root.owner]
+              - clickhouse_test_udf_config_files.results | map(attribute='stat.gr_name') | unique | list == [lookup('ansible.builtin.pipe', 'id -gn')]
+              - >-
+                (clickhouse_test_udf_configs.results[0].content | b64decode | from_yaml).keys()
+                | list == ['function']
+              - >-
+                (clickhouse_test_udf_configs.results[1].content | b64decode | from_yaml).keys()
+                | list == ['function']
+              - >-
+                (clickhouse_test_udf_configs.results[0].content | b64decode | from_yaml)
+                == clickhouse_test_udf_one.function_config
+              - >-
+                (clickhouse_test_udf_configs.results[1].content | b64decode | from_yaml)
+                == clickhouse_test_udf_two.function_config
+            quiet: true
+      always:
+        - name: Remove temporary ClickHouse executable UDF fixture root
+          ansible.builtin.file:
+            path: "{{ clickhouse_test_udf_root.path }}"
+            state: absent
+          changed_when: false

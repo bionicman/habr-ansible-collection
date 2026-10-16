@@ -1,0 +1,144 @@
+---
+- name: Validate ClickHouse role configuration
+  ansible.builtin.include_tasks:
+    file: validate.yml
+    apply:
+      tags:
+        - clickhouse
+        - clickhouse_packages
+        - clickhouse_config
+        - clickhouse_keeper
+        - clickhouse_service
+  tags:
+    - clickhouse
+    - clickhouse_packages
+    - clickhouse_config
+    - clickhouse_keeper
+    - clickhouse_service
+
+- name: Run ClickHouse legacy configuration preflight
+  ansible.builtin.include_tasks:
+    file: preflight.yml
+    apply:
+      tags:
+        - clickhouse
+        - clickhouse_config
+        - clickhouse_keeper
+  tags:
+    - clickhouse
+    - clickhouse_config
+    - clickhouse_keeper
+
+- name: Install exact ClickHouse packages
+  ansible.builtin.include_tasks:
+    file: package.yml
+    apply:
+      tags:
+        - clickhouse
+        - clickhouse_packages
+        - packages
+        - apt
+        - deb
+  tags:
+    - clickhouse
+    - clickhouse_packages
+    - packages
+    - apt
+    - deb
+
+- name: Inspect installed ClickHouse binary
+  ansible.builtin.stat:
+    path: "{{ _clickhouse_binary_path }}"
+  register: _clickhouse_binary
+  check_mode: false
+  tags:
+    - clickhouse
+    - clickhouse_packages
+    - clickhouse_config
+    - clickhouse_keeper
+    - clickhouse_service
+
+- name: Verify installed ClickHouse package and binary versions
+  ansible.builtin.include_tasks:
+    file: installed_version.yml
+    apply:
+      tags:
+        - clickhouse
+        - clickhouse_packages
+  when: _clickhouse_binary.stat.exists
+  tags:
+    - clickhouse
+    - clickhouse_packages
+
+- name: Install ClickHouse YAML validation helper
+  ansible.builtin.copy:
+    src: validate-yaml
+    dest: "{{ _clickhouse_validation_helper_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+  when: _clickhouse_binary.stat.exists
+  tags:
+    - clickhouse
+    - clickhouse_config
+    - clickhouse_keeper
+
+- name: Manage ClickHouse executable UDFs
+  ansible.builtin.include_tasks:
+    file: udf.yml
+    apply:
+      tags:
+        - clickhouse
+        - clickhouse_config
+  when:
+    - _clickhouse_binary.stat.exists
+    - clickhouse_executable_udfs | length > 0
+  tags:
+    - clickhouse
+    - clickhouse_config
+
+- name: Manage local ClickHouse Keeper
+  ansible.builtin.include_tasks:
+    file: keeper.yml
+    apply:
+      tags:
+        - clickhouse
+        - clickhouse_keeper
+        - clickhouse_service
+        - systemd
+  when:
+    - _clickhouse_binary.stat.exists
+    - clickhouse_keeper_config | length > 0
+  tags:
+    - clickhouse
+    - clickhouse_keeper
+    - clickhouse_service
+    - systemd
+
+- name: Manage ClickHouse Server configuration and lifecycle
+  ansible.builtin.include_tasks:
+    file: server.yml
+    apply:
+      tags:
+        - clickhouse
+        - clickhouse_config
+        - clickhouse_service
+        - systemd
+  when: _clickhouse_binary.stat.exists
+  tags:
+    - clickhouse
+    - clickhouse_config
+    - clickhouse_service
+    - systemd
+
+- name: Report fresh-host ClickHouse check-mode limitation
+  ansible.builtin.debug:
+    msg: >-
+      A normal run is required to install ClickHouse before native configuration
+      parsing and package-provided service management can run.
+  when:
+    - ansible_check_mode
+    - not _clickhouse_binary.stat.exists
+  changed_when: true
+  tags:
+    - clickhouse

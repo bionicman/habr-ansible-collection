@@ -1,0 +1,24 @@
+---
+- name: Install legacy direct package entry
+  ansible.builtin.apt:
+    deb: "{{ packages_install_url_entry }}"
+    state: present
+  when: packages_install_url_entry is string
+
+- name: Download and install structured direct package entry
+  ansible.builtin.include_tasks: install_url_mapping.yml
+  vars:
+    _packages_install_url: "{{ packages_install_url_entry.url }}"
+    _packages_install_url_checksum: "{{ packages_install_url_entry.checksum }}"
+    _packages_install_url_filename: >-
+      {{ packages_install_url_entry.filename |
+         default(packages_install_url_entry.url |
+                 regex_replace('[?#].*$', '') | basename) }}
+    _packages_install_url_entry_cache_dir: >-
+      {{ packages_install_url_cache_dir }}/{{ packages_install_url_entry.url | hash('sha256') }}
+    _packages_install_url_path: >-
+      {{ packages_install_url_cache_dir }}/{{ packages_install_url_entry.url | hash('sha256') }}/{{
+         packages_install_url_entry.filename |
+         default(packages_install_url_entry.url |
+                 regex_replace('[?#].*$', '') | basename) }}
+  when: packages_install_url_entry is mapping

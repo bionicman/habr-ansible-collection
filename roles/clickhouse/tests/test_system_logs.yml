@@ -1,0 +1,250 @@
+---
+- name: Test ClickHouse system-log policy rendering and validation
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_facts:
+      distribution: Ubuntu
+      distribution_release: noble
+      architecture: x86_64
+    clickhouse_version: "25.12.5.44"
+    clickhouse_server_config:
+      listen_host: [127.0.0.1]
+      tcp_port: 9000
+      query_log:
+        flush_interval_milliseconds: 12000
+        ttl: event_date + INTERVAL 1 DAY DELETE
+  tasks:
+    - name: Normalize default ClickHouse system-log policy
+      ansible.builtin.include_role:
+        name: clickhouse
+        tasks_from: validate
+
+    - name: Verify default ClickHouse system-log policy
+      ansible.builtin.assert:
+        that:
+          - _clickhouse_system_logs_effective.query_log.ttl == 'event_date + INTERVAL 30 DAY DELETE'
+          - _clickhouse_system_logs_effective.metric_log.ttl == 'event_date + INTERVAL 14 DAY DELETE'
+          - _clickhouse_system_logs_effective.part_log.ttl == 'event_date + INTERVAL 30 DAY DELETE'
+          - _clickhouse_system_logs_effective.aggregated_zookeeper_log.ttl == 'event_date + INTERVAL 30 DAY DELETE'
+          - _clickhouse_system_logs_effective.processors_profile_log.ttl == 'event_date + INTERVAL 30 DAY DELETE'
+          - _clickhouse_system_logs_effective.zookeeper_connection_log.ttl == 'event_date + INTERVAL 30 DAY DELETE'
+          - not _clickhouse_system_logs_effective.trace_log.enabled
+          - not _clickhouse_system_logs_effective.asynchronous_metric_log.enabled
+          - not _clickhouse_system_logs_effective.text_log.enabled
+          - "'error_log' not in _clickhouse_system_logs_effective"
+        quiet: true
+
+    - name: Create temporary ClickHouse system-log rendering directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: habr-clickhouse-system-logs-
+      register: clickhouse_test_system_logs_root
+
+    - name: Register ClickHouse system-log metadata with custom loop variable
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/true
+      loop:
+        - key: query_log
+          value:
+            ttl: event_date + INTERVAL 30 DAY DELETE
+      loop_control:
+        loop_var: _clickhouse_system_log
+        label: "{{ _clickhouse_system_log.key }}"
+      register: clickhouse_test_system_logs_metadata
+      changed_when: false
+
+    - name: Access ClickHouse system-log metadata from downstream loop
+      ansible.builtin.assert:
+        that:
+          - _clickhouse_system_log_ttl_metadata._clickhouse_system_log.key == 'query_log'
+          - >-
+            _clickhouse_system_log_ttl_metadata._clickhouse_system_log.value.ttl
+            == 'event_date + INTERVAL 30 DAY DELETE'
+        quiet: true
+      loop: "{{ clickhouse_test_system_logs_metadata.results }}"
+      loop_control:
+        loop_var: _clickhouse_system_log_ttl_metadata
+        label: "{{ _clickhouse_system_log_ttl_metadata._clickhouse_system_log.key }}"
+
+    - name: Read missing system-log policy state for existing installation
+      ansible.builtin.slurp:
+        src: "{{ clickhouse_test_system_logs_root.path }}/system-logs-policy.sha256"
+      register: clickhouse_test_missing_system_logs_state
+      failed_when: false
+      changed_when: false
+
+    - name: Calculate first system-log policy rollout state
+      ansible.builtin.set_fact:
+        clickhouse_test_missing_system_logs_migration_required: >-
+          {{
+            clickhouse_test_missing_system_logs_state.content is not defined
+            or (clickhouse_test_missing_system_logs_state.content | default('') | b64decode | trim)
+               != (_clickhouse_system_logs_effective | to_json | hash('sha256'))
+          }}
+
+    - name: Verify missing policy state requires migration on existing installation
+      ansible.builtin.assert:
+        that:
+          - clickhouse_test_missing_system_logs_migration_required
+        quiet: true
+
+    - name: Render default ClickHouse system-log policy twice
+      ansible.builtin.template:
+        src: "{{ playbook_dir | dirname }}/templates/system-logs.yaml.j2"
+        dest: "{{ clickhouse_test_system_logs_root.path }}/91-habr-clickhouse-system-logs.yaml"
+        mode: "0640"
+      register: clickhouse_test_default_system_logs_render
+
+    - name: Render unchanged default ClickHouse system-log policy
+      ansible.builtin.template:
+        src: "{{ playbook_dir | dirname }}/templates/system-logs.yaml.j2"
+        dest: "{{ clickhouse_test_system_logs_root.path }}/91-habr-clickhouse-system-logs.yaml"
+        mode: "0640"
+      register: clickhouse_test_default_system_logs_second_render
+
+    - name: Read default ClickHouse system-log rendering
+      ansible.builtin.slurp:
+        src: "{{ clickhouse_test_system_logs_root.path }}/91-habr-clickhouse-system-logs.yaml"
+      register: clickhouse_test_default_system_logs_file
+
+    - name: Parse default ClickHouse system-log rendering
+      ansible.builtin.set_fact:
+        clickhouse_test_default_system_logs: >-
+          {{ clickhouse_test_default_system_logs_file.content | b64decode | from_yaml }}
+
+    - name: Verify native default ClickHouse system-log rendering
+      ansible.builtin.assert:
+        that:
+          - clickhouse_test_default_system_logs.query_log.ttl == 'event_date + INTERVAL 30 DAY DELETE'
+          - clickhouse_test_default_system_logs.metric_log.ttl == 'event_date + INTERVAL 14 DAY DELETE'
+          - clickhouse_test_default_system_logs.part_log.ttl == 'event_date + INTERVAL 30 DAY DELETE'
+          - clickhouse_test_default_system_logs.aggregated_zookeeper_log.ttl == 'event_date + INTERVAL 30 DAY DELETE'
+          - clickhouse_test_default_system_logs.processors_profile_log.ttl == 'event_date + INTERVAL 30 DAY DELETE'
+          - clickhouse_test_default_system_logs.zookeeper_connection_log.ttl == 'event_date + INTERVAL 30 DAY DELETE'
+          - clickhouse_test_default_system_logs.trace_log['@remove'] == 'remove'
+          - clickhouse_test_default_system_logs.asynchronous_metric_log['@remove'] == 'remove'
+          - clickhouse_test_default_system_logs.text_log['@remove'] == 'remove'
+          - "'error_log' not in clickhouse_test_default_system_logs"
+          - clickhouse_test_default_system_logs_render.changed
+          - not clickhouse_test_default_system_logs_second_render.changed
+        quiet: true
+
+    - name: Verify ClickHouse system-table TTL detector excludes column TTL
+      vars:
+        clickhouse_test_table_ttl_pattern: '(?is)ENGINE\s*=\s*.*\s+TTL\s+'
+        clickhouse_test_column_ttl_ddl: |
+          CREATE TABLE system.trace_log
+          (
+              event_date Date TTL event_date + INTERVAL 1 DAY
+          )
+          ENGINE = MergeTree
+          ORDER BY tuple()
+        clickhouse_test_table_ttl_ddl: |
+          CREATE TABLE system.trace_log
+          (
+              event_date Date
+          )
+          ENGINE = MergeTree
+          ORDER BY tuple()
+          TTL event_date + INTERVAL 1 DAY
+      ansible.builtin.assert:
+        that:
+          - >-
+            clickhouse_test_column_ttl_ddl
+            | regex_search(clickhouse_test_table_ttl_pattern) is none
+          - >-
+            clickhouse_test_table_ttl_ddl
+            | regex_search(clickhouse_test_table_ttl_pattern) is not none
+        quiet: true
+
+    - name: Normalize overridden ClickHouse system-log policy
+      ansible.builtin.include_role:
+        name: clickhouse
+        tasks_from: validate
+      vars:
+        clickhouse_system_logs:
+          query_log:
+            ttl: event_date + INTERVAL 45 DAY DELETE
+          trace_log:
+            enabled: true
+          part_log:
+            enabled: false
+
+    - name: Render overridden ClickHouse system-log policy
+      ansible.builtin.template:
+        src: "{{ playbook_dir | dirname }}/templates/system-logs.yaml.j2"
+        dest: "{{ clickhouse_test_system_logs_root.path }}/91-habr-clickhouse-system-logs.yaml"
+        mode: "0640"
+
+    - name: Read overridden ClickHouse system-log rendering
+      ansible.builtin.slurp:
+        src: "{{ clickhouse_test_system_logs_root.path }}/91-habr-clickhouse-system-logs.yaml"
+      register: clickhouse_test_overridden_system_logs_file
+
+    - name: Verify overrides and effective merge precedence
+      vars:
+        clickhouse_test_overridden_system_logs: >-
+          {{ clickhouse_test_overridden_system_logs_file.content | b64decode | from_yaml }}
+        clickhouse_test_effective_server_config: >-
+          {{ clickhouse_server_config | combine(_clickhouse_system_logs_effective, recursive=true) }}
+      ansible.builtin.assert:
+        that:
+          - clickhouse_test_overridden_system_logs.query_log.ttl == 'event_date + INTERVAL 45 DAY DELETE'
+          - clickhouse_test_overridden_system_logs.trace_log == {}
+          - clickhouse_test_overridden_system_logs.part_log['@remove'] == 'remove'
+          - clickhouse_test_effective_server_config.listen_host == ['127.0.0.1']
+          - clickhouse_test_effective_server_config.query_log.flush_interval_milliseconds == 12000
+          - clickhouse_test_effective_server_config.query_log.ttl == 'event_date + INTERVAL 45 DAY DELETE'
+        quiet: true
+
+    - name: Disable role-managed ClickHouse system-log policy
+      ansible.builtin.include_role:
+        name: clickhouse
+        tasks_from: validate
+      vars:
+        clickhouse_system_logs_manage: false
+
+    - name: Verify disabled ClickHouse system-log policy is empty
+      ansible.builtin.assert:
+        that:
+          - _clickhouse_system_logs_effective == {}
+        quiet: true
+
+    - name: Reject invalid ClickHouse system-log contracts
+      ansible.builtin.include_tasks:
+        file: assert_invalid_system_logs.yml
+      loop:
+        - label: non-mapping input
+          value: invalid
+        - label: empty name
+          value:
+            "":
+              enabled: true
+        - label: non-mapping item
+          value:
+            query_log: invalid
+        - label: non-boolean enabled
+          value:
+            query_log:
+              enabled: invalid
+        - label: empty TTL
+          value:
+            query_log:
+              enabled: true
+              ttl: ""
+        - label: unknown per-log key
+          value:
+            query_log:
+              ttll: event_date + INTERVAL 30 DAY DELETE
+      loop_control:
+        loop_var: clickhouse_test_invalid_system_log_case
+        label: "{{ clickhouse_test_invalid_system_log_case.label }}"
+
+    - name: Remove temporary ClickHouse system-log rendering directory
+      ansible.builtin.file:
+        path: "{{ clickhouse_test_system_logs_root.path }}"
+        state: absent
+      changed_when: false

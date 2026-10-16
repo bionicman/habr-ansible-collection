@@ -1,0 +1,28 @@
+---
+- name: Test packages verified download check mode
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    packages_check_mode_root: /tmp/habr-packages-tests/check-mode-unpopulated
+    _packages_install_url: >-
+      file://{{ playbook_dir }}/fixtures/component_1.2.3_amd64.deb
+    _packages_install_url_checksum: >-
+      sha256:ee05cadfb9a4faf0ebb955648dd559eee511626340f7d9ff6109ca29710cc304
+    _packages_install_url_entry_cache_dir: >-
+      {{ packages_check_mode_root }}/cache-key
+    _packages_install_url_path: >-
+      {{ packages_check_mode_root }}/cache-key/component_1.2.3_amd64.deb
+  tasks:
+    - name: Exercise download workflow in check mode with an empty cache
+      ansible.builtin.include_role:
+        name: packages
+        tasks_from: download_url
+
+    - name: Verify check mode did not populate the cache
+      ansible.builtin.assert:
+        that:
+          - ansible_check_mode
+          - not _packages_install_url_cached.stat.exists
+          - _packages_install_url_download.skipped
+        quiet: true

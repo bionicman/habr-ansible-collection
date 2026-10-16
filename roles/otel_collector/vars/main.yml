@@ -1,0 +1,22 @@
+---
+_otel_collector_supported_releases:
+  - noble
+
+_otel_collector_binary_path: /usr/bin/otelcol-contrib
+_otel_collector_config_path: /etc/otelcol-contrib/config.yaml
+_otel_collector_environment_path: /etc/otelcol-contrib/otelcol-contrib.conf
+_otel_collector_service_name: otelcol-contrib.service
+_otel_collector_user: otelcol-contrib
+_otel_collector_group: otelcol-contrib
+_otel_collector_package_state_path: /var/lib/otelcol-contrib
+
+_otel_collector_package_keys:
+  - url
+  - checksum
+  - filename
+
+_otel_collector_directory_keys:
+  - path
+  - owner
+  - group
+  - mode

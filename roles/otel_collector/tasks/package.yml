@@ -1,0 +1,24 @@
+---
+- name: Install verified OpenTelemetry Collector Debian artifact
+  ansible.builtin.include_role:
+    name: habr.linuxhost.packages
+    apply:
+      tags:
+        - otel_collector
+        - otel_collector_packages
+        - packages
+        - apt
+        - deb
+  vars:
+    packages_custom_repos: []
+    packages_install_common: []
+    packages_install_extra: []
+    packages_install_urls:
+      - "{{ otel_collector_package }}"
+    packages_remove_list: []
+  tags:
+    - otel_collector
+    - otel_collector_packages
+    - packages
+    - apt
+    - deb

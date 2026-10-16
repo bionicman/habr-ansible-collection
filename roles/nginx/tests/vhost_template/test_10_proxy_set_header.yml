@@ -1,0 +1,124 @@
+---
+- name: "VHOST | render explicit location proxy headers"
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - "../../../../roles/nginx/vars/server_vhost.yml"
+  vars:
+    nginx_proxy_cache_root: "/var/cache/nginx"
+    __nginx_server_vhost_mode:
+      render_directives: true
+    item:
+      name: "location-proxy-headers"
+      server_name: "example.com"
+      listen:
+        - "80"
+      locations:
+        - name: "/app/"
+          proxy_set_header:
+            - name: "Host"
+              value: '"$host"'
+            - name: "X-Forwarded-For"
+              value: '"$proxy_add_x_forwarded_for"'
+            - name: "X-Forwarded-Proto"
+              value: '"$scheme"'
+          proxy_pass: "http://backend"
+        - name: "/ws/"
+          proxy_set_header:
+            - name: "Upgrade"
+              value: '"$http_upgrade"'
+            - name: "Connection"
+              value: '"upgrade"'
+          proxy_pass: "http://websocket_backend"
+    nginx_server_runtime:
+      geos_registry: {materialized: []}
+      maps_registry: {materialized: []}
+      upstreams_registry: {materialized: []}
+      proxy_set_header_registry: {materialized: []}
+      if: []
+      error_page: []
+    expected_app_location:
+      - 'location /app/ {'
+      - "\t\tproxy_set_header Host \"$host\";"
+      - "\t\tproxy_set_header X-Forwarded-For \"$proxy_add_x_forwarded_for\";"
+      - "\t\tproxy_set_header X-Forwarded-Proto \"$scheme\";"
+      - ''
+      - "\t\tproxy_pass http://backend;"
+      - "\t}"
+    expected_websocket_location:
+      - 'location /ws/ {'
+      - "\t\tproxy_set_header Upgrade \"$http_upgrade\";"
+      - "\t\tproxy_set_header Connection \"upgrade\";"
+      - ''
+      - "\t\tproxy_pass http://websocket_backend;"
+      - "\t}"
+  tasks:
+    - name: "Render vhost template"
+      ansible.builtin.set_fact:
+        nginx_rendered: "{{ lookup('template', playbook_dir + '/../../../../roles/nginx/templates/servers/vhost.j2') }}"
+
+    - name: "Assert explicit location proxy headers preserve order and neighbors"
+      ansible.builtin.assert:
+        that:
+          - (expected_app_location | join('\n')) in nginx_rendered
+          - (expected_websocket_location | join('\n')) in nginx_rendered
+          - (nginx_rendered | regex_findall('proxy_set_header Host "\\$host";')) | length == 1
+          - (nginx_rendered | regex_findall('proxy_set_header X-Forwarded-For "\\$proxy_add_x_forwarded_for";')) | length == 1
+          - (nginx_rendered | regex_findall('proxy_set_header X-Forwarded-Proto "\\$scheme";')) | length == 1
+          - (nginx_rendered | regex_findall('proxy_set_header Upgrade "\\$http_upgrade";')) | length == 1
+          - (nginx_rendered | regex_findall('proxy_set_header Connection "upgrade";')) | length == 1
+          - (nginx_rendered | regex_findall('proxy_pass http://backend;')) | length == 1
+          - (nginx_rendered | regex_findall('proxy_pass http://websocket_backend;')) | length == 1
+        fail_msg: "FAIL: rendered=\n{{ nginx_rendered }}"
+
+
+- name: "VHOST | render normalized server proxy headers"
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - "../../../../roles/nginx/vars/server_vhost.yml"
+  vars:
+    nginx_proxy_cache_root: "/var/cache/nginx"
+    __nginx_server_vhost_mode:
+      render_directives: true
+    item:
+      name: "server-proxy-headers"
+      server_name: "example.com"
+      listen:
+        - "80"
+      proxy_set_header:
+        - name: "Host"
+          value: '"$host"'
+        - name: "X-Request-ID"
+          value: '"$request_id"'
+      locations:
+        - name: "/"
+          proxy_pass: "http://backend"
+    nginx_server_runtime:
+      geos_registry: {materialized: []}
+      maps_registry: {materialized: []}
+      upstreams_registry: {materialized: []}
+      proxy_set_header_registry:
+        materialized:
+          - name: "Host"
+            value: '"$host"'
+          - name: "X-Request-ID"
+            value: '"$request_id"'
+      if: []
+      error_page: []
+  tasks:
+    - name: "Render vhost template"
+      ansible.builtin.set_fact:
+        nginx_rendered: "{{ lookup('template', playbook_dir + '/../../../../roles/nginx/templates/servers/vhost.j2') }}"
+
+    - name: "Assert normalized server proxy headers remain supported"
+      ansible.builtin.assert:
+        that:
+          - >-
+            'proxy_set_header Host "$host";\n\tproxy_set_header X-Request-ID "$request_id";'
+            in nginx_rendered
+          - (nginx_rendered | regex_findall('proxy_set_header Host "\\$host";')) | length == 1
+          - (nginx_rendered | regex_findall('proxy_set_header X-Request-ID "\\$request_id";')) | length == 1
+          - "'location / {' in nginx_rendered"
+          - "'proxy_pass http://backend;' in nginx_rendered"
+        fail_msg: "FAIL: rendered=\n{{ nginx_rendered }}"

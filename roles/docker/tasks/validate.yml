@@ -1,0 +1,54 @@
+---
+- name: Validate Docker base contract
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Ubuntu'
+      - ansible_facts['distribution_release'] in _docker_supported_releases
+      - docker_repository_name is match('^[a-z0-9][a-z0-9_-]*$')
+      - docker_repository_url is string
+      - docker_repository_url | length > 0
+      - docker_repository_key_url is string
+      - docker_repository_key_url | length > 0
+      - docker_repository_components is sequence
+      - docker_repository_components is not string
+      - docker_repository_components | length > 0
+      - docker_repository_arch in _docker_architecture_map.values()
+      - docker_version is string
+      - >-
+        docker_version == ''
+        or docker_version is match('^[0-9A-Za-z.+:~_-]+$')
+      - _docker_packages | length == 5
+      - >-
+        _docker_packages[0] == ('docker-ce=' ~ docker_version
+        if docker_version | length > 0 else 'docker-ce')
+      - >-
+        _docker_packages[1] == ('docker-ce-cli=' ~ docker_version
+        if docker_version | length > 0 else 'docker-ce-cli')
+      - "'containerd.io' in _docker_packages"
+      - "'docker-buildx-plugin' in _docker_packages"
+      - "'docker-compose-plugin' in _docker_packages"
+      - docker_remove_conflicting_packages is boolean
+      - docker_daemon_config_path is match('^/')
+      - docker_daemon_config is none or docker_daemon_config is mapping
+      - docker_users is sequence
+      - docker_users is not string
+      - docker_smoke_test_enabled is boolean
+      - docker_smoke_test_on_install_only is boolean
+      - docker_smoke_test_image is string
+      - docker_smoke_test_image | length > 0
+      - docker_apt_cache_valid_time | int >= 0
+    fail_msg: >-
+      docker requires Ubuntu 24.04, an amd64 or arm64 architecture, valid
+      repository settings, an optional daemon configuration mapping, and a
+      user list.
+
+- name: Validate Docker users
+  ansible.builtin.assert:
+    that:
+      - docker_user is string
+      - docker_user | length > 0
+    fail_msg: docker_users entries must be non-empty user names.
+  loop: "{{ docker_users }}"
+  loop_control:
+    loop_var: docker_user
+    label: "{{ docker_user }}"

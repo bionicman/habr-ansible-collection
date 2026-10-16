@@ -1,0 +1,32 @@
+---
+- name: Create ClickHouse executable UDF artifact cache
+  ansible.builtin.file:
+    path: "{{ _clickhouse_udf_cache_dir }}"
+    state: directory
+    owner: >-
+      {{ _clickhouse_udf_cache_owner if _clickhouse_udf_manage_file_ownership else omit }}
+    group: >-
+      {{ _clickhouse_udf_cache_group if _clickhouse_udf_manage_file_ownership else omit }}
+    mode: "0755"
+
+- name: Create ClickHouse executable UDF directory
+  ansible.builtin.file:
+    path: "{{ _clickhouse_user_scripts_dir }}"
+    state: directory
+    owner: >-
+      {{ _clickhouse_user if _clickhouse_udf_manage_file_ownership else omit }}
+    group: >-
+      {{ _clickhouse_group if _clickhouse_udf_manage_file_ownership else omit }}
+    mode: "0750"
+  register: _clickhouse_user_scripts_directory
+
+- name: Initialize ClickHouse executable UDF change state
+  ansible.builtin.set_fact:
+    _clickhouse_udfs_changed: false
+
+- name: Install ClickHouse executable UDF definitions
+  ansible.builtin.include_tasks: udf_item.yml
+  loop: "{{ clickhouse_executable_udfs }}"
+  loop_control:
+    loop_var: _clickhouse_udf
+    label: "{{ _clickhouse_udf.name }}"

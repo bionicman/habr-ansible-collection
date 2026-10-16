@@ -1,0 +1,79 @@
+---
+- name: Test packages verified artifact download
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    packages_test_root: /tmp/habr-packages-tests/artifacts
+    packages_test_url: "file://{{ playbook_dir }}/fixtures/component_1.2.3_amd64.deb"
+    packages_test_checksum: ee05cadfb9a4faf0ebb955648dd559eee511626340f7d9ff6109ca29710cc304
+    packages_test_cache_key: "{{ packages_test_url | hash('sha256') }}"
+    _packages_install_url: "{{ packages_test_url }}"
+    _packages_install_url_checksum: "sha256:{{ packages_test_checksum }}"
+    _packages_install_url_entry_cache_dir: >-
+      {{ packages_test_root }}/{{ packages_test_cache_key }}
+    _packages_install_url_path: >-
+      {{ packages_test_root }}/{{ packages_test_cache_key }}/component_1.2.3_amd64.deb
+  tasks:
+    - name: Reset synthetic package cache
+      ansible.builtin.file:
+        path: "{{ packages_test_root }}"
+        state: absent
+
+    - name: Download verified artifact for the first time
+      ansible.builtin.include_role:
+        name: packages
+        tasks_from: download_url
+
+    - name: Record first download result
+      ansible.builtin.set_fact:
+        packages_first_download_changed: "{{ _packages_install_url_download.changed }}"
+
+    - name: Download the same verified artifact again
+      ansible.builtin.include_role:
+        name: packages
+        tasks_from: download_url
+
+    - name: Verify download idempotence and cached checksum
+      ansible.builtin.assert:
+        that:
+          - packages_first_download_changed
+          - not _packages_install_url_download.changed
+          - _packages_install_url_cached.stat.exists
+          - _packages_install_url_cached.stat.checksum == packages_test_checksum
+        quiet: true
+
+    - name: Initialize checksum mismatch result
+      ansible.builtin.set_fact:
+        packages_checksum_mismatch_rejected: false
+
+    - name: Reject artifact with a mismatched declared checksum
+      block:
+        - name: Download artifact using the wrong checksum
+          ansible.builtin.include_role:
+            name: packages
+            tasks_from: download_url
+          vars:
+            _packages_install_url_checksum: sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+      rescue:
+        - name: Record checksum mismatch rejection
+          ansible.builtin.set_fact:
+            packages_checksum_mismatch_rejected: true
+
+    - name: Verify checksum mismatch rejection
+      ansible.builtin.assert:
+        that:
+          - packages_checksum_mismatch_rejected
+        quiet: true
+
+    - name: Verify identical basenames use distinct deterministic paths
+      ansible.builtin.assert:
+        that:
+          - >-
+            (packages_test_root + '/' +
+             ('https://one.example.org/component.deb' | hash('sha256')) +
+             '/component.deb') !=
+            (packages_test_root + '/' +
+             ('https://two.example.org/component.deb' | hash('sha256')) +
+             '/component.deb')
+        quiet: true

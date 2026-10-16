@@ -1,0 +1,224 @@
+---
+- name: Test ClickHouse executable UDF runtime verification
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    clickhouse_server_service_state: started
+    clickhouse_server_readiness:
+      host: 127.0.0.1
+      port: 9000
+      retries: 3
+      delay: 0
+      connect_timeout: 1
+    clickhouse_executable_udfs:
+      - name: firstFunction
+      - name: secondFunction
+  tasks:
+    - name: Create temporary executable UDF verification fixture root
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: habr-clickhouse-udf-verification-
+      register: clickhouse_test_udf_verification_root
+
+    - name: Exercise executable UDF runtime verification
+      block:
+        - name: Create fake clickhouse-client
+          ansible.builtin.copy:
+            dest: "{{ clickhouse_test_udf_verification_root.path }}/clickhouse-client"
+            mode: "0755"
+            content: |
+              #!/bin/sh
+              attempts_file={{ clickhouse_test_udf_verification_root.path | quote }}/attempts
+              mode_file={{ clickhouse_test_udf_verification_root.path | quote }}/mode
+              attempts=$(cat "$attempts_file")
+              attempts=$((attempts + 1))
+              printf '%s\n' "$attempts" > "$attempts_file"
+              mode=$(cat "$mode_file")
+              case "$mode" in
+                success)
+                  case "$*" in
+                    *"name IN ('firstFunction', 'secondFunction')"*) ;;
+                    *) exit 43 ;;
+                  esac
+                  printf '2\n'
+                  ;;
+                transient)
+                  if [ "$attempts" -lt 3 ]; then
+                    printf '1\n'
+                  else
+                    printf '2\n'
+                  fi
+                  ;;
+                missing)
+                  printf '1\n'
+                  ;;
+                error)
+                  exit 42
+                  ;;
+                invoked-while-disabled)
+                  : > {{ clickhouse_test_udf_verification_root.path | quote }}/disabled-invoked
+                  printf '2\n'
+                  ;;
+              esac
+
+        - name: Initialize successful verification fixture
+          ansible.builtin.copy:
+            dest: "{{ clickhouse_test_udf_verification_root.path }}/{{ clickhouse_test_fixture.key }}"
+            content: "{{ clickhouse_test_fixture.value }}\n"
+            mode: "0644"
+          loop:
+            - key: attempts
+              value: "0"
+            - key: mode
+              value: success
+          loop_control:
+            loop_var: clickhouse_test_fixture
+
+        - name: Verify registered executable UDFs successfully
+          ansible.builtin.include_role:
+            name: clickhouse
+            tasks_from: verify_udfs
+          vars: &udf_verification_vars
+            clickhouse_executable_udf_runtime_verification: true
+            _clickhouse_client_binary_path: >-
+              {{ clickhouse_test_udf_verification_root.path }}/clickhouse-client
+
+        - name: Read successful verification attempt count
+          ansible.builtin.slurp:
+            src: "{{ clickhouse_test_udf_verification_root.path }}/attempts"
+          register: clickhouse_test_success_attempts
+
+        - name: Initialize transient verification fixture
+          ansible.builtin.copy:
+            dest: "{{ clickhouse_test_udf_verification_root.path }}/{{ clickhouse_test_fixture.key }}"
+            content: "{{ clickhouse_test_fixture.value }}\n"
+            mode: "0644"
+          loop:
+            - key: attempts
+              value: "0"
+            - key: mode
+              value: transient
+          loop_control:
+            loop_var: clickhouse_test_fixture
+
+        - name: Verify executable UDF registration after retries
+          ansible.builtin.include_role:
+            name: clickhouse
+            tasks_from: verify_udfs
+          vars: *udf_verification_vars
+
+        - name: Read transient verification attempt count
+          ansible.builtin.slurp:
+            src: "{{ clickhouse_test_udf_verification_root.path }}/attempts"
+          register: clickhouse_test_transient_attempts
+
+        - name: Initialize missing-function verification fixture
+          ansible.builtin.copy:
+            dest: "{{ clickhouse_test_udf_verification_root.path }}/{{ clickhouse_test_fixture.key }}"
+            content: "{{ clickhouse_test_fixture.value }}\n"
+            mode: "0644"
+          loop:
+            - key: attempts
+              value: "0"
+            - key: mode
+              value: missing
+          loop_control:
+            loop_var: clickhouse_test_fixture
+
+        - name: Initialize runtime verification failure results
+          ansible.builtin.set_fact:
+            clickhouse_test_missing_functions_rejected: false
+            clickhouse_test_client_error_rejected: false
+
+        - name: Require failure after missing-function retries
+          block:
+            - name: Verify incomplete executable UDF registration
+              ansible.builtin.include_role:
+                name: clickhouse
+                tasks_from: verify_udfs
+              vars: *udf_verification_vars
+          rescue:
+            - name: Record missing-function verification rejection
+              ansible.builtin.set_fact:
+                clickhouse_test_missing_functions_rejected: true
+
+        - name: Read missing-function verification attempt count
+          ansible.builtin.slurp:
+            src: "{{ clickhouse_test_udf_verification_root.path }}/attempts"
+          register: clickhouse_test_missing_attempts
+
+        - name: Initialize client-error verification fixture
+          ansible.builtin.copy:
+            dest: "{{ clickhouse_test_udf_verification_root.path }}/{{ clickhouse_test_fixture.key }}"
+            content: "{{ clickhouse_test_fixture.value }}\n"
+            mode: "0644"
+          loop:
+            - key: attempts
+              value: "0"
+            - key: mode
+              value: error
+          loop_control:
+            loop_var: clickhouse_test_fixture
+
+        - name: Require failure after clickhouse-client errors
+          block:
+            - name: Verify executable UDFs with failing client
+              ansible.builtin.include_role:
+                name: clickhouse
+                tasks_from: verify_udfs
+              vars: *udf_verification_vars
+          rescue:
+            - name: Record client-error verification rejection
+              ansible.builtin.set_fact:
+                clickhouse_test_client_error_rejected: true
+
+        - name: Read client-error verification attempt count
+          ansible.builtin.slurp:
+            src: "{{ clickhouse_test_udf_verification_root.path }}/attempts"
+          register: clickhouse_test_error_attempts
+
+        - name: Initialize disabled verification fixture
+          ansible.builtin.copy:
+            dest: "{{ clickhouse_test_udf_verification_root.path }}/{{ clickhouse_test_fixture.key }}"
+            content: "{{ clickhouse_test_fixture.value }}\n"
+            mode: "0644"
+          loop:
+            - key: attempts
+              value: "0"
+            - key: mode
+              value: invoked-while-disabled
+          loop_control:
+            loop_var: clickhouse_test_fixture
+
+        - name: Skip disabled executable UDF runtime verification
+          ansible.builtin.include_role:
+            name: clickhouse
+            tasks_from: verify_udfs
+          vars:
+            clickhouse_executable_udf_runtime_verification: false
+            _clickhouse_client_binary_path: >-
+              {{ clickhouse_test_udf_verification_root.path }}/clickhouse-client
+
+        - name: Inspect disabled verification marker
+          ansible.builtin.stat:
+            path: "{{ clickhouse_test_udf_verification_root.path }}/disabled-invoked"
+          register: clickhouse_test_disabled_marker
+
+        - name: Verify executable UDF runtime verification semantics
+          ansible.builtin.assert:
+            that:
+              - clickhouse_test_success_attempts.content | b64decode | trim == '1'
+              - clickhouse_test_transient_attempts.content | b64decode | trim == '3'
+              - clickhouse_test_missing_functions_rejected
+              - clickhouse_test_missing_attempts.content | b64decode | trim == '4'
+              - clickhouse_test_client_error_rejected
+              - clickhouse_test_error_attempts.content | b64decode | trim == '4'
+              - not clickhouse_test_disabled_marker.stat.exists
+            quiet: true
+      always:
+        - name: Remove temporary executable UDF verification fixture root
+          ansible.builtin.file:
+            path: "{{ clickhouse_test_udf_verification_root.path }}"
+            state: absent
+          changed_when: false

@@ -1,0 +1,243 @@
+---
+- name: Inspect releases directory for {{ _signoz_release.component }}
+  ansible.builtin.stat:
+    path: "{{ _signoz_release.install_root }}/releases"
+  register: _signoz_releases_dir
+  become: "{{ _signoz_release_become | default(true) }}"
+  check_mode: false
+
+- name: Inspect managed release markers for {{ _signoz_release.component }}
+  ansible.builtin.find:
+    paths: "{{ _signoz_release.install_root }}/releases"
+    patterns: ".ansible-release"
+    file_type: file
+    hidden: true
+    recurse: true
+  register: _signoz_release_markers
+  become: "{{ _signoz_release_become | default(true) }}"
+  check_mode: false
+  when: _signoz_releases_dir.stat.isdir | default(false)
+
+- name: Read managed release markers for {{ _signoz_release.component }}
+  ansible.builtin.slurp:
+    src: "{{ item.path }}"
+  loop: "{{ _signoz_release_markers.files | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: _signoz_release_marker_contents
+  become: "{{ _signoz_release_become | default(true) }}"
+  no_log: true
+  when: "'/releases/.ansible-' not in item.path"
+
+- name: Reject version or artifact transitions for {{ _signoz_release.component }}
+  ansible.builtin.assert:
+    that:
+      - (item.content | b64decode | from_yaml).component == _signoz_release.component
+      - (item.content | b64decode | from_yaml).version == _signoz_release.version
+      - (item.content | b64decode | from_yaml).artifact_checksum == _signoz_release.artifact.checksum
+    fail_msg: >-
+      Existing managed {{ _signoz_release.component }} release at
+      {{ item.source }} does not match requested version/checksum. This role
+      version supports fresh install and same-version convergence only.
+    quiet: true
+  loop: "{{ _signoz_release_marker_contents.results | default([]) }}"
+  loop_control:
+    label: "{{ item.source | default('invalid marker') }}"
+  no_log: true
+  when: not (item.skipped | default(false))
+
+- name: Inspect requested release directory for {{ _signoz_release.component }}
+  ansible.builtin.stat:
+    path: "{{ _signoz_release.install_root }}/releases/{{ _signoz_release.version }}"
+  register: _signoz_requested_release_dir
+  become: "{{ _signoz_release_become | default(true) }}"
+  check_mode: false
+
+- name: Inspect requested release marker for {{ _signoz_release.component }}
+  ansible.builtin.stat:
+    path: "{{ _signoz_release.install_root }}/releases/{{ _signoz_release.version }}/.ansible-release"
+  register: _signoz_requested_release_marker
+  become: "{{ _signoz_release_become | default(true) }}"
+  check_mode: false
+
+- name: Reject incomplete requested release for {{ _signoz_release.component }}
+  ansible.builtin.assert:
+    that:
+      - not _signoz_requested_release_dir.stat.exists or _signoz_requested_release_marker.stat.exists
+      - not _signoz_requested_release_marker.stat.exists or _signoz_requested_release_dir.stat.isdir
+    fail_msg: >-
+      Requested {{ _signoz_release.component }} release directory exists
+      without its role-owned marker, or the marker is not inside a directory.
+      Refusing to overwrite an incomplete or unmanaged path.
+    quiet: true
+
+- name: Converge managed release root permissions for {{ _signoz_release.component }}
+  ansible.builtin.file:
+    path: "{{ _signoz_release.install_root }}/releases/{{ _signoz_release.version }}"
+    state: directory
+    owner: "{{ _signoz_release_owner | default('root') }}"
+    group: "{{ _signoz_release_group | default(_signoz_group) }}"
+    mode: "0755"
+  register: _signoz_requested_release_root
+  become: "{{ _signoz_release_become | default(true) }}"
+  when:
+    - _signoz_requested_release_dir.stat.isdir | default(false)
+    - _signoz_requested_release_marker.stat.exists | default(false)
+
+- name: Record managed release root permission repair for {{ _signoz_release.component }}
+  ansible.builtin.set_fact:
+    "{{ _signoz_release.changed_fact }}": >-
+      {{ lookup('ansible.builtin.vars', _signoz_release.changed_fact) | bool or
+         (_signoz_requested_release_root.changed | default(false)) }}
+
+- name: Inspect current path for {{ _signoz_release.component }}
+  ansible.builtin.stat:
+    path: "{{ _signoz_release.install_root }}/current"
+    follow: false
+  register: _signoz_current_path
+  become: "{{ _signoz_release_become | default(true) }}"
+  check_mode: false
+
+- name: Reject unmanaged current path for {{ _signoz_release.component }}
+  ansible.builtin.assert:
+    that:
+      - not (_signoz_current_path.stat.exists | default(false)) or (_signoz_current_path.stat.islnk | default(false))
+    fail_msg: >-
+      {{ _signoz_release.install_root }}/current exists but is not a symlink;
+      refusing to replace an unmanaged path.
+    quiet: true
+
+- name: Install pinned release for {{ _signoz_release.component }}
+  when:
+    - not _signoz_requested_release_dir.stat.exists
+    - not ansible_check_mode
+  become: "{{ _signoz_release_become | default(true) }}"
+  block:
+    - name: Download pinned artifact for {{ _signoz_release.component }}
+      ansible.builtin.get_url:
+        url: "{{ _signoz_release.artifact.url }}"
+        dest: "{{ _signoz_release_archive_path }}"
+        checksum: "{{ _signoz_release.artifact.checksum }}"
+        owner: "{{ _signoz_release_owner | default('root') }}"
+        group: "{{ _signoz_release_group | default('root') }}"
+        mode: "0644"
+
+    - name: Create temporary extraction directory for {{ _signoz_release.component }}
+      ansible.builtin.tempfile:
+        state: directory
+        path: "{{ _signoz_release.install_root }}/releases"
+        prefix: ".ansible-{{ _signoz_release.component }}-{{ _signoz_release.version }}-"
+      register: _signoz_release_tempdir
+
+    - name: Extract artifact into temporary directory for {{ _signoz_release.component }}
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/tar
+          - -xzf
+          - "{{ _signoz_release_archive_path }}"
+          - -C
+          - "{{ _signoz_release_tempdir.path }}"
+          - "--strip-components=1"
+      changed_when: true
+
+    - name: Inspect expected archive tree for {{ _signoz_release.component }}
+      ansible.builtin.stat:
+        path: "{{ _signoz_release_tempdir.path }}/{{ item.path }}"
+      loop: "{{ _signoz_release.expected_tree }}"
+      loop_control:
+        label: "{{ item.path }}"
+      register: _signoz_release_tree_stats
+
+    - name: Validate expected archive tree for {{ _signoz_release.component }}
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.isdir if item.item.kind == 'directory' else item.stat.isreg
+          - not (item.item.executable | default(false)) or item.stat.executable
+        fail_msg: >-
+          {{ _signoz_release.component }} archive is missing expected
+          {{ item.item.kind }} {{ item.item.path }} or has invalid permissions.
+        quiet: true
+      loop: "{{ _signoz_release_tree_stats.results }}"
+      loop_control:
+        label: "{{ item.item.path }}"
+
+    - name: Normalize release ownership for {{ _signoz_release.component }}
+      ansible.builtin.file:
+        path: "{{ _signoz_release_tempdir.path }}"
+        state: directory
+        owner: "{{ _signoz_release_owner | default('root') }}"
+        group: "{{ _signoz_release_group | default(_signoz_group) }}"
+        recurse: true
+
+    - name: Set traversable release root permissions for {{ _signoz_release.component }}
+      ansible.builtin.file:
+        path: "{{ _signoz_release_tempdir.path }}"
+        state: directory
+        owner: "{{ _signoz_release_owner | default('root') }}"
+        group: "{{ _signoz_release_group | default(_signoz_group) }}"
+        mode: "0755"
+
+    - name: Write release marker for {{ _signoz_release.component }}
+      ansible.builtin.copy:
+        dest: "{{ _signoz_release_tempdir.path }}/.ansible-release"
+        content: |
+          component: {{ _signoz_release.component | to_json }}
+          version: {{ _signoz_release.version | to_json }}
+          artifact_checksum: {{ _signoz_release.artifact.checksum | to_json }}
+        owner: "{{ _signoz_release_owner | default('root') }}"
+        group: "{{ _signoz_release_group | default('root') }}"
+        mode: "0644"
+
+    - name: Atomically publish release for {{ _signoz_release.component }}
+      ansible.builtin.command:
+        argv:
+          - /bin/mv
+          - "{{ _signoz_release_tempdir.path }}"
+          - "{{ _signoz_release.install_root }}/releases/{{ _signoz_release.version }}"
+      changed_when: true
+
+    - name: Record installed release for {{ _signoz_release.component }}
+      ansible.builtin.set_fact:
+        "{{ _signoz_release.changed_fact }}": true
+  always:
+    - name: Remove temporary extraction directory for {{ _signoz_release.component }}
+      ansible.builtin.file:
+        path: "{{ _signoz_release_tempdir.path | default(_signoz_release.install_root + '/releases/.ansible-unused') }}"
+        state: absent
+      when: _signoz_release_tempdir is defined
+
+- name: Predict missing release in check mode for {{ _signoz_release.component }}
+  ansible.builtin.debug:
+    msg: >-
+      {{ _signoz_release.component }} {{ _signoz_release.version }} will be
+      downloaded, verified, validated, and atomically published.
+  changed_when: true
+  when:
+    - ansible_check_mode
+    - not _signoz_requested_release_dir.stat.exists
+
+- name: Record predicted release change for {{ _signoz_release.component }}
+  ansible.builtin.set_fact:
+    "{{ _signoz_release.changed_fact }}": true
+  when:
+    - ansible_check_mode
+    - not _signoz_requested_release_dir.stat.exists
+
+- name: Converge current symlink for {{ _signoz_release.component }}
+  ansible.builtin.file:
+    src: "releases/{{ _signoz_release.version }}"
+    dest: "{{ _signoz_release.install_root }}/current"
+    state: link
+    owner: "{{ _signoz_release_owner | default('root') }}"
+    group: "{{ _signoz_release_group | default(_signoz_group) }}"
+    force: true
+  register: _signoz_current_link
+  become: "{{ _signoz_release_become | default(true) }}"
+  when: not ansible_check_mode
+
+- name: Record symlink change for {{ _signoz_release.component }}
+  ansible.builtin.set_fact:
+    "{{ _signoz_release.changed_fact }}": >-
+      {{ lookup('ansible.builtin.vars', _signoz_release.changed_fact) | bool or
+         (_signoz_current_link.changed | default(false)) }}

@@ -1,0 +1,70 @@
+---
+- name: Test fresh-host Docker package check-mode branch
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Resolve absent source without python3-debian
+      ansible.builtin.include_role:
+        name: docker
+        tasks_from: resolve_repository_state
+      vars:
+        ansible_facts:
+          packages: {}
+        docker_repository_source:
+          stat:
+            exists: false
+
+    - name: Verify absent source defers packages without python3-debian
+      ansible.builtin.assert:
+        that:
+          - _docker_repository_setup_deferred
+        quiet: true
+
+    - name: Resolve absent source with python3-debian installed
+      ansible.builtin.include_role:
+        name: docker
+        tasks_from: resolve_repository_state
+      vars:
+        ansible_facts:
+          packages:
+            python3-debian:
+              - version: test
+        docker_repository_source:
+          stat:
+            exists: false
+
+    - name: Verify absent source still defers packages with python3-debian
+      ansible.builtin.assert:
+        that:
+          - _docker_repository_setup_deferred
+        quiet: true
+
+    - name: Exercise computed deferred Docker package installation
+      ansible.builtin.include_role:
+        name: docker
+        tasks_from: packages
+
+    - name: Verify Docker package installation was skipped
+      ansible.builtin.assert:
+        that:
+          - docker_package_install.skipped
+          - not docker_package_install.changed
+        quiet: true
+
+    - name: Resolve existing managed source
+      ansible.builtin.include_role:
+        name: docker
+        tasks_from: resolve_repository_state
+      vars:
+        ansible_facts:
+          packages: {}
+        docker_repository_source:
+          stat:
+            exists: true
+
+    - name: Verify existing managed source does not defer packages
+      ansible.builtin.assert:
+        that:
+          - not _docker_repository_setup_deferred
+        quiet: true

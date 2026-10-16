@@ -1,0 +1,41 @@
+---
+- name: "Remove Nginx server symlinks (if absent)"
+  ansible.builtin.file:
+    path: >-
+      {{ item.server_symlink_dir | default(nginx_server_symlink_dir | default(__nginx_layouts_config[_nginx_active_layout].server_symlink_dir)) }}/{{
+      item.symlink_prefix | default(nginx_server_symlink_prefix | default(__nginx_layouts_config[_nginx_active_layout].server_symlink_prefix)) }}{{
+      item.filename | default(item.name) }}{{
+      item.server_symlink_ext | default(nginx_server_symlink_ext | default(__nginx_layouts_config[_nginx_active_layout].server_symlink_ext)) }}
+    state: absent
+  loop: "{{ _nginx_selected_servers }}"
+  loop_control:
+    label: "{{ item.name | default(item.server_name | default(item.filename | default('unnamed'))) }}"
+  when:
+    - item.state | default('present') == 'absent'
+    - item.server_symlink_enable | default(nginx_server_symlink_enable | default(__nginx_layouts_config[_nginx_active_layout].server_symlink_enable)) | bool
+  notify: Reload nginx
+  become: "{{ _nginx_server_files_become | default(true) }}"
+  register: _nginx_removed_server_symlinks
+  tags:
+    - nginx
+    - nginx-config
+    - nginx-servers
+
+- name: "Remove Nginx server configs (if absent)"
+  ansible.builtin.file:
+    path: >-
+      {{ item.server_dir | default(nginx_server_dir | default(__nginx_layouts_config[_nginx_active_layout].server_dir)) }}/{{
+      item.filename | default(item.name) }}{{
+      item.server_ext | default(nginx_server_ext | default(__nginx_layouts_config[_nginx_active_layout].server_ext)) }}
+    state: absent
+  loop: "{{ _nginx_selected_servers }}"
+  loop_control:
+    label: "{{ item.name | default(item.server_name | default(item.filename | default('unnamed'))) }}"
+  when: item.state | default('present') == 'absent'
+  notify: Reload nginx
+  become: "{{ _nginx_server_files_become | default(true) }}"
+  register: _nginx_removed_server_configs
+  tags:
+    - nginx
+    - nginx-config
+    - nginx-servers
