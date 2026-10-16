@@ -1,0 +1,26 @@
+---
+- name: Test Memcached systemd unit rendering
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    memcached_wrapper_path: /opt/memcached/bin/systemd-wrapper
+    memcached_instance_config_dir: /etc/memcached-instances
+  tasks:
+    - name: Render Memcached systemd unit
+      ansible.builtin.set_fact:
+        memcached_rendered_unit: >-
+          {{
+            lookup(
+              'template',
+              playbook_dir + '/../templates/memcached@.service.j2'
+            )
+          }}
+
+    - name: Verify configurable wrapper and instance path
+      ansible.builtin.assert:
+        that:
+          - >-
+            'ExecStart=/opt/memcached/bin/systemd-wrapper '
+            ~ '/etc/memcached-instances/memcached_%i.conf'
+            in memcached_rendered_unit

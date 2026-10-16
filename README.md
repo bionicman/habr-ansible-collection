@@ -42,6 +42,8 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `locale`: Declarative management of generated system locales and default `LANG`.
 - `mariadb`: Installs and configures MariaDB Community Server from its upstream repository.
 - `mariadb_assets`: Manages MariaDB databases and application accounts.
+- `memcached`: Manages isolated named Memcached instances with a systemd
+  template unit.
 - `mongodb`: Installs MongoDB Community Server with optional authorization and replica-set bootstrap.
 - `mongodb_assets`: Manages MongoDB application users and database-scoped privileges.
 - `netfilter`: Declarative `iptables` and `ipset` management via `netfilter-persistent`.

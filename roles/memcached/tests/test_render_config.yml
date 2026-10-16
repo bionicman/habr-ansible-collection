@@ -1,0 +1,30 @@
+---
+- name: Test Memcached instance configuration rendering
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    item:
+      name: application_prod
+      user: memcache
+      memory_mb: 256
+      max_connections: 2048
+      listen:
+        - 127.0.0.1
+        - "::1"
+      port: 11221
+  tasks:
+    - name: Render Memcached instance configuration
+      ansible.builtin.set_fact:
+        memcached_rendered_config: >-
+          {{ lookup('ansible.builtin.template', playbook_dir + '/../templates/instance.conf.j2') }}
+
+    - name: Verify rendered Memcached limits and listener
+      ansible.builtin.assert:
+        that:
+          - "'-u memcache' in memcached_rendered_config"
+          - "'-m 256' in memcached_rendered_config"
+          - "'-c 2048' in memcached_rendered_config"
+          - "'-l 127.0.0.1,::1' in memcached_rendered_config"
+          - "'-p 11221' in memcached_rendered_config"
+        quiet: true

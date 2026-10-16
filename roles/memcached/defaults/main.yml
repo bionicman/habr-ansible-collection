@@ -1,0 +1,7 @@
+---
+memcached_package_name: memcached
+memcached_wrapper_path: /usr/share/memcached/scripts/systemd-memcached-wrapper
+memcached_default_service_manage: true
+memcached_instance_config_dir: /etc
+memcached_instance_unit_path: /etc/systemd/system/memcached@.service
+memcached_instances: []

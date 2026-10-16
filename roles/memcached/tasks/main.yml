@@ -1,0 +1,157 @@
+---
+- name: Validate Memcached role configuration
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Ubuntu'
+      - ansible_facts['distribution_major_version'] | int >= 20
+      - memcached_package_name is string
+      - memcached_package_name | length > 0
+      - memcached_wrapper_path is string
+      - memcached_wrapper_path is match('^/\\S+$')
+      - memcached_default_service_manage is boolean
+      - memcached_instance_config_dir is string
+      - memcached_instance_unit_path is string
+      - memcached_instances is sequence
+      - memcached_instances is not string
+      - memcached_instances | select('mapping') | list | length == memcached_instances | length
+      - >-
+        memcached_instances | select('mapping') | map(attribute='name', default='')
+        | list | unique | length == memcached_instances | length
+    fail_msg: >-
+      Memcached requires Ubuntu Focal or newer, valid package and path values,
+      and a list of instances with unique names.
+  tags:
+    - memcached
+
+- name: Validate Memcached instances
+  ansible.builtin.include_tasks: validate_instance.yml
+  loop: "{{ memcached_instances }}"
+  loop_control:
+    loop_var: memcached_instance
+    label: "{{ memcached_instance.name | default('unnamed') }}"
+  tags:
+    - memcached
+
+- name: Install Memcached package
+  ansible.builtin.apt:
+    name: "{{ memcached_package_name }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  become: true
+  register: memcached_package_result
+  tags:
+    - memcached
+    - apt
+
+- name: Inspect Memcached systemd wrapper
+  ansible.builtin.stat:
+    path: "{{ memcached_wrapper_path }}"
+  register: memcached_wrapper
+  tags:
+    - memcached
+
+- name: Validate Memcached systemd wrapper
+  ansible.builtin.assert:
+    that:
+      - >-
+        memcached_wrapper.stat.exists
+        or (ansible_check_mode and memcached_package_result.changed)
+      - >-
+        not memcached_wrapper.stat.exists
+        or memcached_wrapper.stat.isreg
+    fail_msg: >-
+      The configured Memcached systemd wrapper is not a regular file. Verify
+      memcached_wrapper_path for the selected Ubuntu package.
+  tags:
+    - memcached
+
+- name: Disable packaged singleton Memcached service
+  ansible.builtin.systemd_service:
+    name: memcached.service
+    enabled: false
+    state: stopped
+  become: true
+  when:
+    - memcached_default_service_manage | bool
+    - memcached_instances | length > 0
+    - not ansible_check_mode
+  tags:
+    - memcached
+
+- name: Install Memcached instance unit
+  ansible.builtin.template:
+    src: memcached@.service.j2
+    dest: "{{ memcached_instance_unit_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  register: memcached_instance_unit_result
+  notify:
+    - Reload systemd for Memcached
+    - Restart managed Memcached instances
+  when: memcached_instances | length > 0
+  tags:
+    - memcached
+
+- name: Install Memcached instance configurations
+  ansible.builtin.template:
+    src: instance.conf.j2
+    dest: "{{ memcached_instance_config_dir }}/memcached_{{ item.name }}.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ memcached_instances }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.state | default('present') == 'present'
+  register: memcached_instance_config_results
+  become: true
+  notify: Restart changed Memcached instances
+  tags:
+    - memcached
+
+- name: Stop absent Memcached instances
+  ansible.builtin.systemd_service:
+    name: "memcached@{{ item.name }}.service"
+    enabled: false
+    state: stopped
+    daemon_reload: true
+  loop: "{{ memcached_instances }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - item.state | default('present') == 'absent'
+    - not ansible_check_mode
+  become: true
+  tags:
+    - memcached
+
+- name: Remove absent Memcached instance configurations
+  ansible.builtin.file:
+    path: "{{ memcached_instance_config_dir }}/memcached_{{ item.name }}.conf"
+    state: absent
+  loop: "{{ memcached_instances }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.state | default('present') == 'absent'
+  become: true
+  tags:
+    - memcached
+
+- name: Apply managed Memcached instance lifecycle
+  ansible.builtin.systemd_service:
+    name: "memcached@{{ item.name }}.service"
+    enabled: "{{ item.enabled | default(true) }}"
+    state: "{{ item.service_state | default('started') }}"
+    daemon_reload: true
+  loop: "{{ memcached_instances }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - item.state | default('present') == 'present'
+    - not ansible_check_mode
+  become: true
+  tags:
+    - memcached

@@ -1,0 +1,34 @@
+---
+- name: Reload systemd for Memcached
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  become: true
+  when: not ansible_check_mode
+
+- name: Restart managed Memcached instances
+  ansible.builtin.systemd_service:
+    name: "memcached@{{ item.name }}.service"
+    state: restarted
+  loop: "{{ memcached_instances }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - not ansible_check_mode
+    - item.state | default('present') == 'present'
+    - item.service_state | default('started') == 'started'
+  become: true
+
+- name: Restart changed Memcached instances
+  ansible.builtin.systemd_service:
+    name: "memcached@{{ item.item.name }}.service"
+    state: restarted
+  loop: "{{ memcached_instance_config_results.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when:
+    - not ansible_check_mode
+    - not memcached_instance_unit_result.changed | default(false)
+    - item.changed | default(false)
+    - item.item.state | default('present') == 'present'
+    - item.item.service_state | default('started') == 'started'
+  become: true
