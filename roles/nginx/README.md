@@ -17,6 +17,9 @@ The selected repository affects not only package origin and update cadence, but 
 
 **Current Model Boundary:** The declarative API in this role currently targets the nginx HTTP layer. In practice this means `nginx_servers`, `nginx_auth`, `nginx_geos`, `nginx_maps`, `nginx_proxy_*`, `nginx_real_ip_*`, and server-level location preset sugars are HTTP-oriented abstractions. Stream/TCP/UDP proxying is intentionally outside the current role model and should be introduced later as a separate parallel namespace if it becomes a real requirement.
 
+Locations may set `internal: true` for resources that may only be reached
+through Nginx internal redirects, such as project-owned `error_page` stubs.
+
 ## Tagging Contract
 
 This role is intended to support both full nginx runs and selective nginx-only rollouts.
