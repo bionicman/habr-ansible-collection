@@ -10,7 +10,7 @@
 # runtime.locations is defined (even if empty). Tests that use item.locations
 # must not define nginx_server_runtime.locations at all.
 
-- name: "LOCATION | modifier rendered in location header"
+- name: "LOCATION | modifier and internal directive rendered"
   hosts: localhost
   gather_facts: false
   vars_files:
@@ -32,6 +32,7 @@
       locations:
         - name: "\\.(jpg|png|gif)$"
           modifier: "~*"
+          internal: true
           try_files: "$uri =404"
   tasks:
     - name: "Render vhost template"
@@ -41,6 +42,7 @@
       ansible.builtin.assert:
         that:
           - "'location ~*' in nginx_rendered"
+          - "'internal;' in nginx_rendered"
           - "'try_files $uri =404;' in nginx_rendered"
         success_msg: "PASS: location modifier rendered in header"
         fail_msg: "FAIL: rendered=\n{{ nginx_rendered }}"
