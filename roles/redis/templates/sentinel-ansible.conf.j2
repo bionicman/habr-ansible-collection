@@ -18,4 +18,7 @@ sentinel auth-pass {{ monitor.name }} {{ monitor.auth_pass }}
 {% if monitor.down_after_milliseconds is defined %}
 sentinel down-after-milliseconds {{ monitor.name }} {{ monitor.down_after_milliseconds }}
 {% endif %}
+{% if monitor.failover_timeout is defined %}
+sentinel failover-timeout {{ monitor.name }} {{ monitor.failover_timeout }}
+{% endif %}
 {% endfor %}

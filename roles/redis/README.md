@@ -133,6 +133,8 @@ redis_sentinel_monitors:
     port: 6379
     quorum: 1
     auth_pass: "{{ vault_redis_requirepass }}"
+    down_after_milliseconds: 5000
+    failover_timeout: 60000
 ```
 
 Monitor variables are bootstrap inputs rather than a whole-file desired state.
