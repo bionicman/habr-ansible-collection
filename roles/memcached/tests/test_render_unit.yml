@@ -17,9 +17,10 @@
             )
           }}
 
-    - name: Verify configurable wrapper and instance path
+    - name: Verify unit description, configurable wrapper, and instance path
       ansible.builtin.assert:
         that:
+          - "'Description=memcached-%i daemon' in memcached_rendered_unit"
           - >-
             'ExecStart=/opt/memcached/bin/systemd-wrapper '
             ~ '/etc/memcached-instances/memcached_%i.conf'
