@@ -1,0 +1,45 @@
+---
+- name: "ABSOLUTE_REDIRECT | opt-in and package default"
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - "../../../../roles/nginx/vars/server_vhost.yml"
+  vars:
+    nginx_proxy_cache_root: "/var/cache/nginx"
+    __nginx_server_vhost_mode:
+      render_directives: true
+    nginx_server_runtime:
+      geos_registry: {materialized: []}
+      maps_registry: {materialized: []}
+      upstreams_registry: {materialized: []}
+      proxy_set_header_registry: {materialized: []}
+      if: []
+      error_page: []
+      locations: []
+  tasks:
+    - name: Render vhost without redirect override
+      ansible.builtin.set_fact:
+        nginx_rendered: "{{ lookup('template', playbook_dir + '/../../../../roles/nginx/templates/servers/vhost.j2') }}"
+      vars:
+        item:
+          name: static-site
+          server_name: example.org
+
+    - name: Assert package default remains untouched
+      ansible.builtin.assert:
+        that:
+          - "'absolute_redirect' not in nginx_rendered"
+
+    - name: Render vhost with relative redirects
+      ansible.builtin.set_fact:
+        nginx_rendered: "{{ lookup('template', playbook_dir + '/../../../../roles/nginx/templates/servers/vhost.j2') }}"
+      vars:
+        item:
+          name: static-site
+          server_name: example.org
+          absolute_redirect: false
+
+    - name: Assert explicit relative redirects are rendered
+      ansible.builtin.assert:
+        that:
+          - "'absolute_redirect off;' in nginx_rendered"
