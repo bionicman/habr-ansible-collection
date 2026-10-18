@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-10-18
+
+### Added
+- `nginx`: Support opt-in relative redirects in declarative virtual hosts.
+
 ## [3.1.0] - 2026-10-16
 
 ### Added

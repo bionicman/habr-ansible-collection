@@ -167,6 +167,15 @@ __nginx_server_vhost_directive_specs:
       - "location"
     spacing: false
 
+  # absolute_redirect on | off;
+  absolute_redirect:
+    directive: "absolute_redirect"
+    renderer: "bool_on_off"
+    contexts:
+      - "server"
+      - "location"
+    spacing: false
+
   # port_in_redirect on | off;
   port_in_redirect:
     directive: "port_in_redirect"
@@ -500,6 +509,7 @@ __nginx_server_vhost_block_specs:
       - lingering_timeout
       - send_timeout
       - limit_req
+      - absolute_redirect
       - port_in_redirect
 
   directives:
