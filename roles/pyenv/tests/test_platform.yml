@@ -26,8 +26,9 @@
         name: pyenv
         tasks_from: platform
       vars:
-        ansible_distribution: Ubuntu
-        ansible_distribution_version: "{{ pyenv_test_release }}"
+        ansible_facts:
+          distribution: Ubuntu
+          distribution_version: "{{ pyenv_test_release }}"
         pyenv_installations:
           - user: example
             versions:
@@ -47,8 +48,9 @@
             name: pyenv
             tasks_from: platform
           vars:
-            ansible_distribution: Ubuntu
-            ansible_distribution_version: '25.10'
+            ansible_facts:
+              distribution: Ubuntu
+              distribution_version: '25.10'
             pyenv_installations:
               - user: example
                 versions:
@@ -65,8 +67,9 @@
             name: pyenv
             tasks_from: platform
           vars:
-            ansible_distribution: Ubuntu
-            ansible_distribution_version: '20.04'
+            ansible_facts:
+              distribution: Ubuntu
+              distribution_version: '20.04'
             pyenv_installations:
               - user: example
                 versions:
