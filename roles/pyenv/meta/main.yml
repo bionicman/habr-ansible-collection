@@ -1,0 +1,15 @@
+---
+galaxy_info:
+  role_name: pyenv
+  author: Habr Team
+  description: Install pinned pyenv checkouts and exact CPython builds per user
+  license: MIT
+  min_ansible_version: '2.16'
+  platforms:
+    - name: Ubuntu
+      versions:
+        - focal
+        - jammy
+        - noble
+        - resolute
+dependencies: []

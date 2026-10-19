@@ -1,0 +1,33 @@
+---
+- name: "Read pyenv user | {{ pyenv_installation.user }}"
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ pyenv_installation.user }}"
+    fail_key: false
+
+- name: "Validate pyenv user | {{ pyenv_installation.user }}"
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.getent_passwd is defined
+      - ansible_facts.getent_passwd.get(pyenv_installation.user) is not none
+    fail_msg: "pyenv user '{{ pyenv_installation.user }}' does not exist. Create it before applying this role."
+    quiet: true
+
+- name: "Resolve pyenv root for preflight | {{ pyenv_installation.user }}"
+  ansible.builtin.set_fact:
+    pyenv_preflight_root: >-
+      {{ pyenv_installation.root | default('')
+         if pyenv_installation.root | default('') | length > 0
+         else ansible_facts.getent_passwd[pyenv_installation.user][4] ~ '/.pyenv' }}
+
+- name: "Inspect pyenv root parent | {{ pyenv_installation.user }}"
+  ansible.builtin.stat:
+    path: "{{ pyenv_preflight_root | dirname }}"
+  register: pyenv_parent
+
+- name: "Validate pyenv root parent | {{ pyenv_installation.user }}"
+  ansible.builtin.assert:
+    that:
+      - pyenv_parent.stat.isdir
+    fail_msg: "Parent of {{ pyenv_preflight_root }} must exist before applying this role."
+    quiet: true

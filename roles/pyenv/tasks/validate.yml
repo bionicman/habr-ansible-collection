@@ -1,0 +1,54 @@
+---
+- name: Validate pyenv installation input shape
+  ansible.builtin.assert:
+    that:
+      - pyenv_installations is sequence
+      - pyenv_installations is not string
+      - pyenv_installations is not mapping
+      - pyenv_git_repository is string
+      - pyenv_git_repository | length > 0
+      - pyenv_git_version is string
+      - pyenv_git_version | length > 0
+      - pyenv_build_packages is sequence
+      - pyenv_build_packages is not string
+      - pyenv_build_packages is not mapping
+    fail_msg: pyenv role inputs have an invalid type or an empty pinned repository reference.
+    quiet: true
+
+- name: Validate each pyenv installation declaration
+  ansible.builtin.assert:
+    that:
+      - pyenv_installation is mapping
+      - pyenv_installation.user is defined
+      - pyenv_installation.user is string
+      - pyenv_installation.user | length > 0
+      - pyenv_installation.versions is defined
+      - pyenv_installation.versions is sequence
+      - pyenv_installation.versions is not string
+      - pyenv_installation.versions is not mapping
+      - pyenv_installation.versions | length > 0
+      - pyenv_installation.versions | select('string') | select('match', '^[0-9]+[.][0-9]+[.][0-9]+$') | list | length == pyenv_installation.versions | length
+      - pyenv_installation.versions | unique | length == pyenv_installation.versions | length
+      - pyenv_installation.root | default('') is string
+      - pyenv_installation.root | default('') | length == 0 or pyenv_installation.root is match('^/[^/]+')
+      - "'..' not in (pyenv_installation.root | default('')).split('/')"
+    fail_msg: >-
+      Each pyenv_installations item requires an existing user, a unique non-empty
+      list of exact CPython X.Y.Z versions, and an optional absolute root path.
+    quiet: true
+  loop: "{{ pyenv_installations }}"
+  loop_control:
+    loop_var: pyenv_installation
+    label: "{{ pyenv_installation.user | default('UNKNOWN') }}"
+
+- name: Validate unique pyenv users and explicit roots
+  ansible.builtin.assert:
+    that:
+      - pyenv_installations | map(attribute='user') | list | unique | length == pyenv_installations | length
+      - >-
+        pyenv_installations | selectattr('root', 'defined') | rejectattr('root', 'equalto', '')
+        | map(attribute='root') | list | unique | length
+        == pyenv_installations | selectattr('root', 'defined') | rejectattr('root', 'equalto', '') | list | length
+    fail_msg: Each pyenv user and each explicit pyenv root must be unique.
+    quiet: true
+  when: pyenv_installations | length > 0

@@ -1,0 +1,83 @@
+---
+- name: Test pyenv Ubuntu support and package selection
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Read canonical pyenv defaults
+      ansible.builtin.include_vars:
+        file: ../defaults/main.yml
+
+    - name: Confirm common build dependencies cover the four LTS releases
+      ansible.builtin.assert:
+        that:
+          - libncurses_dev in pyenv_build_packages
+          - tk86_dev in pyenv_build_packages
+          - obsolete_ncurses not in pyenv_build_packages
+          - obsolete_tk not in pyenv_build_packages
+          - pyenv_build_packages | unique | length == pyenv_build_packages | length
+      vars:
+        libncurses_dev: libncurses-dev
+        tk86_dev: tk8.6-dev
+        obsolete_ncurses: libncursesw5-dev
+        obsolete_tk: tk-dev
+    - name: Accept supported LTS releases with compatible CPython
+      ansible.builtin.include_role:
+        name: pyenv
+        tasks_from: platform
+      vars:
+        ansible_distribution: Ubuntu
+        ansible_distribution_version: "{{ pyenv_test_release }}"
+        pyenv_installations:
+          - user: example
+            versions:
+              - "{{ '3.13.11' if pyenv_test_release == '20.04' else '3.14.8' }}"
+      loop:
+        - '20.04'
+        - '22.04'
+        - '24.04'
+        - '26.04'
+      loop_control:
+        loop_var: pyenv_test_release
+
+    - name: Reject an interim Ubuntu release
+      block:
+        - name: Validate unsupported Ubuntu release
+          ansible.builtin.include_role:
+            name: pyenv
+            tasks_from: platform
+          vars:
+            ansible_distribution: Ubuntu
+            ansible_distribution_version: '25.10'
+            pyenv_installations:
+              - user: example
+                versions:
+                  - '3.14.8'
+      rescue:
+        - name: Record unsupported release rejection
+          ansible.builtin.set_fact:
+            pyenv_unsupported_release_rejected: true
+
+    - name: Reject CPython 3.14 on Ubuntu 20.04
+      block:
+        - name: Validate unsupported CPython and Ubuntu combination
+          ansible.builtin.include_role:
+            name: pyenv
+            tasks_from: platform
+          vars:
+            ansible_distribution: Ubuntu
+            ansible_distribution_version: '20.04'
+            pyenv_installations:
+              - user: example
+                versions:
+                  - '3.14.8'
+      rescue:
+        - name: Record unsupported CPython combination rejection
+          ansible.builtin.set_fact:
+            pyenv_unsupported_cpython_rejected: true
+
+    - name: Confirm both unsupported cases were rejected
+      ansible.builtin.assert:
+        that:
+          - pyenv_unsupported_release_rejected | default(false)
+          - pyenv_unsupported_cpython_rejected | default(false)

@@ -1,0 +1,47 @@
+---
+- name: Test pyenv input contract
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    pyenv_git_repository: https://github.com/pyenv/pyenv.git
+    pyenv_git_version: v2.8.7
+    pyenv_build_packages:
+      - git
+  tasks:
+    - name: Accept multiple users and versions
+      ansible.builtin.include_role:
+        name: pyenv
+        tasks_from: validate
+      vars:
+        pyenv_installations:
+          - user: example
+            versions:
+              - '3.14.8'
+              - '3.13.11'
+          - user: worker
+            root: /srv/worker/pyenv
+            versions:
+              - '3.14.8'
+
+    - name: Reject an ambiguous Python version
+      block:
+        - name: Validate invalid pyenv version
+          ansible.builtin.include_role:
+            name: pyenv
+            tasks_from: validate
+          vars:
+            pyenv_installations:
+              - user: example
+                versions:
+                  - '3.14'
+
+      rescue:
+        - name: Record rejected invalid version
+          ansible.builtin.set_fact:
+            pyenv_invalid_version_rejected: true
+
+    - name: Confirm invalid version was rejected
+      ansible.builtin.assert:
+        that:
+          - pyenv_invalid_version_rejected | default(false)
