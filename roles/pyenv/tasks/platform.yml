@@ -1,0 +1,15 @@
+---
+- name: Require supported Ubuntu release for pyenv
+  ansible.builtin.assert:
+    that:
+      - ansible_distribution == 'Ubuntu'
+      - ansible_distribution_version in ['20.04', '22.04', '24.04', '26.04']
+    fail_msg: pyenv supports only Ubuntu 20.04, 22.04, 24.04, and 26.04 LTS.
+    quiet: true
+
+- name: Validate CPython versions against Ubuntu release
+  ansible.builtin.include_tasks: validate_platform.yml
+  loop: "{{ pyenv_installations }}"
+  loop_control:
+    loop_var: pyenv_installation
+    label: "{{ pyenv_installation.user }}"
