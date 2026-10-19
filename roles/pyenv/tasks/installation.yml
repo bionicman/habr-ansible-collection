@@ -38,27 +38,8 @@
     quiet: true
   when: not ansible_check_mode
 
-- name: "Check pyenv definitions | {{ pyenv_installation.user }}"
-  ansible.builtin.stat:
-    path: "{{ pyenv_root }}/plugins/python-build/share/python-build/{{ pyenv_version }}"
-  loop: "{{ pyenv_installation.versions }}"
-  loop_control:
-    loop_var: pyenv_version
-    label: "{{ pyenv_version }}"
-  register: pyenv_definitions
-
-- name: "Assert requested Python definitions exist | {{ pyenv_installation.user }}"
-  ansible.builtin.assert:
-    that:
-      - item.stat.exists
-    fail_msg: >-
-      Pinned pyenv {{ pyenv_git_version }} does not define CPython {{ item.item }}.
-      Select a pyenv ref that contains it; do not update pyenv implicitly.
-    quiet: true
-  loop: "{{ pyenv_definitions.results }}"
-  loop_control:
-    label: "{{ item.item }}"
-  when: not ansible_check_mode
+- name: "Validate requested Python definitions | {{ pyenv_installation.user }}"
+  ansible.builtin.include_tasks: definitions.yml
 
 - name: "Manage CPython versions | {{ pyenv_installation.user }}"
   ansible.builtin.include_tasks: version.yml

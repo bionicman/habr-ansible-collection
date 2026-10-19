@@ -157,3 +157,4 @@
     - redis_sentinel_binary.stat.exists
     - not ansible_check_mode
     - item.item.auth_pass is defined
+    - item.stdout_lines | length >= 2
