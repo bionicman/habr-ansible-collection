@@ -25,6 +25,9 @@
           - "'noble' in redis_official_supported_releases"
           - redis_server_config_validation_timeout == 2
           - redis_server_config_validation_socket == '/tmp/redis-ansible-check.sock'
+          - not redis_server_runtime_config_enabled
+          - "'/etc/redis/redis-ansible.conf' in lookup('template', '../templates/redis-server.service.conf.j2')"
+          - "'UMask=0077' in lookup('template', '../templates/redis-sentinel.service.conf.j2')"
         quiet: true
 
     - name: Select an exact Redis package version
@@ -38,4 +41,16 @@
         that:
           - __redis_server_packages == ['redis-server=6:8.2.8-1rl1~noble1']
           - __redis_sentinel_packages == ['redis-sentinel=6:8.2.8-1rl1~noble1']
+        quiet: true
+
+    - name: Select writable runtime configuration
+      ansible.builtin.set_fact:
+        redis_server_runtime_config_enabled: true
+
+    - name: Verify runtime file and systemd rendering
+      ansible.builtin.assert:
+        that:
+          - "'/var/lib/redis/ansible/redis.conf' in lookup('template', '../templates/redis-server.service.conf.j2')"
+          - "'UMask=0077' in lookup('template', '../templates/redis-server.service.conf.j2')"
+          - "'include /etc/redis/redis-ansible.conf' in lookup('template', '../templates/redis-runtime.conf.j2')"
         quiet: true

@@ -2,19 +2,46 @@
 set -u
 
 config_file=$1
+redis_server_binary=${REDIS_SERVER_BINARY:-/usr/bin/redis-server}
 validation_port=$((40000 + ($$ % 20000)))
 output_file=$(mktemp /tmp/redis-sentinel-validation.XXXXXX)
 validation_config=$(mktemp /tmp/redis-sentinel-validation.XXXXXX.conf)
 pid_file="/tmp/redis-sentinel-validation.$$.pid"
-
-cp "$config_file" "$validation_config"
 
 cleanup() {
     rm -f "$output_file" "$validation_config" "$pid_file"
 }
 trap cleanup EXIT HUP INT TERM
 
-timeout 3 /usr/bin/redis-server "$validation_config" \
+# Keep Sentinel's parser and startup checks, but replace HA addresses before
+# starting the temporary process. No production monitor or announcement is used.
+if ! awk '
+    $1 == "include" { exit 1 }
+    $1 == "bind" {
+        if (NF < 2) exit 1
+        print "bind 127.0.0.1"
+        next
+    }
+    $1 == "sentinel" && $2 == "monitor" {
+        if (NF != 6 || $4 !~ /^[A-Za-z0-9_.:-]+$/ ||
+            $5 !~ /^[0-9]+$/ || $5 < 1 || $5 > 65535 ||
+            $6 !~ /^[0-9]+$/ || $6 < 1) exit 1
+        print "sentinel monitor " $3 " 127.0.0.1 1 " $6
+        next
+    }
+    $1 == "sentinel" && $2 ~ /^announce-/ {
+        if (($2 == "announce-ip" && NF == 3 && $3 != "") ||
+            ($2 == "announce-port" && NF == 3 && $3 ~ /^[0-9]+$/ && $3 <= 65535)) next
+        exit 1
+    }
+    $1 == "sentinel" && $2 ~ /^known-(replica|sentinel)$/ { next }
+    { print }
+' "$config_file" >"$validation_config"; then
+    printf '%s\n' 'Invalid or unsafe Sentinel validation configuration' >&2
+    exit 1
+fi
+
+timeout 3 "$redis_server_binary" "$validation_config" \
     --sentinel \
     --bind 127.0.0.1 \
     --port "$validation_port" \
@@ -29,5 +56,6 @@ if [ "$validation_status" -eq 124 ]; then
     exit 0
 fi
 
-sed -E 's/(requirepass|auth-pass)( [^ ]+)?/\1 REDACTED/g' "$output_file" >&2
+sed -E '/requirepass|auth-pass/ s/.*/Redis Sentinel credential directive rejected (details redacted)/' \
+    "$output_file" >&2
 exit "$validation_status"

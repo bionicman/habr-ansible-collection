@@ -1,3 +1,4 @@
 [Service]
+UMask=0077
 ExecStart=
-ExecStart=/usr/bin/redis-server {{ redis_server_wrapper_config }} --supervised systemd --daemonize no
+ExecStart=/usr/bin/redis-server {{ redis_server_runtime_config_file if redis_server_runtime_config_enabled else redis_server_wrapper_config }} --supervised systemd --daemonize no

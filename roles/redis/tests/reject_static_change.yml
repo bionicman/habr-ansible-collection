@@ -1,0 +1,32 @@
+---
+- name: Attempt forbidden static policy change
+  block:
+    - name: Run Redis static policy preflight
+      ansible.builtin.include_tasks: ../tasks/server_config_preflight.yml
+
+    - name: Fail if forbidden policy was accepted
+      ansible.builtin.fail:
+        msg: Static policy change was accepted
+  rescue:
+    - name: Verify rejection came from the preflight
+      ansible.builtin.assert:
+        that:
+          - ansible_failed_task.name == 'Refuse static policy changes under existing Redis runtime state'
+        quiet: true
+
+- name: Verify wrapper and fragment remain unchanged
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    checksum_algorithm: sha256
+  loop:
+    - "{{ redis_server_wrapper_config }}"
+    - "{{ redis_server_config_file }}"
+  register: redis_after
+  no_log: true
+
+- name: Compare configuration checksums after rejection
+  ansible.builtin.assert:
+    that:
+      - redis_after.results[0].stat.checksum == redis_before.results[0].stat.checksum
+      - redis_after.results[1].stat.checksum == redis_before.results[1].stat.checksum
+    quiet: true

@@ -1,0 +1,73 @@
+---
+- name: Discover current Redis master through Sentinel
+  ansible.builtin.command:
+    argv:
+      - "{{ redis_cli_binary }}"
+      - --raw
+      - -h
+      - "127.0.0.1"
+      - -p
+      - "{{ redis_sentinel_port | string }}"
+      - SENTINEL
+      - GET-MASTER-ADDR-BY-NAME
+      - "{{ redis_sentinel_monitor.name }}"
+  environment:
+    REDISCLI_AUTH: "{{ redis_sentinel_requirepass }}"
+  register: redis_sentinel_discovery
+  changed_when: false
+  failed_when: false
+  until: >-
+    redis_sentinel_discovery.rc == 0
+    and redis_sentinel_discovery.stdout_lines | length == 2
+    and redis_sentinel_discovery.stdout_lines[0] is match('^[A-Za-z0-9][A-Za-z0-9_.:-]*$')
+    and redis_sentinel_discovery.stdout_lines[1] is match('^[0-9]+$')
+    and redis_sentinel_discovery.stdout_lines[1] | int in range(1, 65536)
+  retries: "{{ redis_sentinel_verify_retries }}"
+  delay: "{{ redis_sentinel_verify_delay }}"
+  ignore_errors: true
+  no_log: "{{ redis_sentinel_no_log }}"
+
+- name: Explain Redis Sentinel discovery failure
+  ansible.builtin.fail:
+    msg: >-
+      Redis Sentinel {{ redis_sentinel_monitor.name }} discovery failed:
+      {{ 'authentication failed' if
+         (redis_sentinel_discovery.stdout | default('') ~ redis_sentinel_discovery.stderr | default(''))
+         is search('(?i)NOAUTH|WRONGPASS|AUTH failed')
+         else 'Sentinel unreachable or returned an invalid master address and port' }}.
+  when: redis_sentinel_discovery is failed
+
+- name: Verify discovered Redis server role
+  ansible.builtin.command:
+    argv:
+      - "{{ redis_cli_binary }}"
+      - --raw
+      - -h
+      - "{{ redis_sentinel_discovery.stdout_lines[0] }}"
+      - -p
+      - "{{ redis_sentinel_discovery.stdout_lines[1] }}"
+      - ROLE
+  environment:
+    REDISCLI_AUTH: "{{ redis_sentinel_monitor.auth_pass | default('') }}"
+  register: redis_discovered_role
+  changed_when: false
+  failed_when: false
+  until: >-
+    redis_discovered_role.rc == 0
+    and redis_discovered_role.stdout_lines | default([]) | first | default('') == 'master'
+  retries: "{{ redis_sentinel_verify_retries }}"
+  delay: "{{ redis_sentinel_verify_delay }}"
+  ignore_errors: true
+  no_log: "{{ redis_sentinel_no_log }}"
+
+- name: Explain discovered Redis role failure
+  ansible.builtin.fail:
+    msg: >-
+      Redis Sentinel {{ redis_sentinel_monitor.name }} discovered
+      {{ redis_sentinel_discovery.stdout_lines[0] }}:{{ redis_sentinel_discovery.stdout_lines[1] }},
+      but ROLE verification failed:
+      {{ 'authentication failed' if
+         (redis_discovered_role.stdout | default('') ~ redis_discovered_role.stderr | default(''))
+         is search('(?i)NOAUTH|WRONGPASS|AUTH failed')
+         else 'server unreachable or not a master' }}.
+  when: redis_discovered_role is failed

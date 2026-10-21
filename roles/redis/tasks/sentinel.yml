@@ -3,6 +3,9 @@
   ansible.builtin.assert:
     that:
       - redis_sentinel_monitors | length > 0
+      - redis_sentinel_announce_ip is string
+      - redis_sentinel_announce_port | int >= 0
+      - redis_sentinel_announce_port | int <= 65535
       - item.name is defined
       - item.name | length > 0
       - item.host is defined
@@ -57,6 +60,23 @@
     - redis_sentinel_binary.stat.exists
     - redis_sentinel_reseed | bool
 
+- name: Ensure private Redis Sentinel state directory exists
+  ansible.builtin.file:
+    path: "{{ redis_server_runtime_config_dir }}"
+    state: directory
+    owner: redis
+    group: redis
+    mode: "0700"
+  when:
+    - redis_sentinel_binary.stat.exists
+    - redis_sentinel_config_file.startswith(redis_server_runtime_config_dir ~ '/')
+
+- name: Inspect Redis Sentinel state before seeding
+  ansible.builtin.stat:
+    path: "{{ redis_sentinel_config_file }}"
+  register: redis_sentinel_state_before
+  when: redis_sentinel_binary.stat.exists
+
 - name: Seed writable Redis Sentinel state
   ansible.builtin.template:
     src: sentinel-ansible.conf.j2
@@ -69,6 +89,18 @@
   no_log: "{{ redis_sentinel_no_log }}"
   notify:
     - Restart Redis Sentinel
+  when:
+    - redis_sentinel_binary.stat.exists
+    - not redis_sentinel_state_before.stat.exists
+
+- name: Protect writable Redis Sentinel state
+  ansible.builtin.file:
+    path: "{{ redis_sentinel_config_file }}"
+    state: file
+    owner: redis
+    group: redis
+    mode: "0600"
+  no_log: "{{ redis_sentinel_no_log }}"
   when: redis_sentinel_binary.stat.exists
 
 - name: Ensure Redis Sentinel systemd drop-in directory exists
@@ -106,55 +138,12 @@
     - not ansible_check_mode
 
 - name: Verify Redis Sentinel master discovery
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/redis-cli
-      - --raw
-      - -h
-      - "127.0.0.1"
-      - -p
-      - "{{ redis_sentinel_port | string }}"
-      - SENTINEL
-      - GET-MASTER-ADDR-BY-NAME
-      - "{{ item.name }}"
-  environment:
-    REDISCLI_AUTH: "{{ redis_sentinel_requirepass }}"
-  register: redis_sentinel_discovery
-  changed_when: false
-  failed_when: false
-  until: >-
-    redis_sentinel_discovery.rc == 0
-    and redis_sentinel_discovery.stdout_lines ==
-        [item.host | string, item.port | default(6379) | string]
-  retries: 10
-  delay: 1
-  no_log: "{{ redis_sentinel_no_log }}"
+  ansible.builtin.include_tasks:
+    file: sentinel_verify.yml
   loop: "{{ redis_sentinel_monitors }}"
   loop_control:
-    label: "{{ item.name }}"
+    loop_var: redis_sentinel_monitor
+    label: "{{ redis_sentinel_monitor.name }}"
   when:
     - redis_sentinel_binary.stat.exists
     - not ansible_check_mode
-
-- name: Verify connection to Redis discovered through Sentinel
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/redis-cli
-      - --raw
-      - -h
-      - "{{ item.stdout_lines[0] }}"
-      - -p
-      - "{{ item.stdout_lines[1] }}"
-      - ping
-  environment:
-    REDISCLI_AUTH: "{{ item.item.auth_pass }}"
-  changed_when: false
-  no_log: "{{ redis_sentinel_no_log }}"
-  loop: "{{ redis_sentinel_discovery.results }}"
-  loop_control:
-    label: "{{ item.item.name }}"
-  when:
-    - redis_sentinel_binary.stat.exists
-    - not ansible_check_mode
-    - item.item.auth_pass is defined
-    - item.stdout_lines | length >= 2

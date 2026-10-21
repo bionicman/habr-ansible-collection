@@ -1,0 +1,26 @@
+---
+- name: Inspect deployed Redis wrapper before changing static policy
+  ansible.builtin.stat:
+    path: "{{ redis_server_wrapper_config }}"
+    checksum_algorithm: sha256
+  register: redis_wrapper_before
+  no_log: true
+
+- name: Inspect deployed Redis fragment before changing static policy
+  ansible.builtin.stat:
+    path: "{{ redis_server_config_file }}"
+    checksum_algorithm: sha256
+  register: redis_fragment_before
+  no_log: true
+
+- name: Refuse static policy changes under existing Redis runtime state
+  ansible.builtin.fail:
+    msg: >-
+      Redis static policy changed while writable runtime state already exists.
+      Review runtime settings and plan a controlled migration.
+  when: >-
+    redis_wrapper_before.stat.checksum | default('') !=
+    (lookup('ansible.builtin.template', '../templates/redis-ansible.conf.j2', keep_trailing_newline=True) | hash('sha256')) or
+    redis_fragment_before.stat.checksum | default('') !=
+    (lookup('ansible.builtin.template', '../templates/90-ansible.conf.j2', keep_trailing_newline=True) | hash('sha256'))
+  no_log: true

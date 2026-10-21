@@ -2,6 +2,12 @@
 bind {{ redis_sentinel_bind }}
 protected-mode {{ redis_sentinel_protected_mode | ternary('yes', 'no') }}
 port {{ redis_sentinel_port }}
+{% if redis_sentinel_announce_ip | length > 0 %}
+sentinel announce-ip {{ redis_sentinel_announce_ip }}
+{% endif %}
+{% if redis_sentinel_announce_port | int > 0 %}
+sentinel announce-port {{ redis_sentinel_announce_port }}
+{% endif %}
 daemonize no
 supervised systemd
 pidfile /run/sentinel/redis-sentinel.pid
