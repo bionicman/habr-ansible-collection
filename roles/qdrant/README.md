@@ -1,7 +1,7 @@
 # Qdrant
 
-Installs Qdrant from a pinned official Debian package and manages a standalone
-systemd service on Ubuntu.
+Installs Qdrant from a pinned official Debian package and manages a systemd
+service on Ubuntu. Distributed startup is optional.
 
 ## Scope
 
@@ -56,6 +56,51 @@ qdrant_health_port: 6333
 
 Configuration task output is hidden by default because the mapping may contain
 API keys. Store sensitive values in Ansible Vault or another secret store.
+If `service.api_key` is present in the managed overlay, it must be non-empty.
+`service.enforce_internal_auth: true` also requires an admin API key. The key
+is kept in the overlay, never in the unit command line; the overlay is mode
+`0640` and its Ansible task hides logs and diffs.
+
+## Distributed Startup
+
+Set the cluster configuration in the managed overlay and provide stable peer
+URIs for the existing systemd unit:
+
+```yaml
+qdrant_config_manage: true
+qdrant_config_overrides:
+  service:
+    host: 192.0.2.10
+    http_port: 6333
+    grpc_port: 6334
+  cluster:
+    enabled: true
+    p2p:
+      port: 6335
+qdrant_cluster_uri: http://192.0.2.10:6335
+qdrant_cluster_bootstrap: http://192.0.2.9:6335
+```
+
+Leave `qdrant_cluster_bootstrap` empty on the initial peer. Joining peers use
+the initial peer URI only for their first initialization. Both variables
+default to empty, preserving the standalone unit command. URIs must contain
+an HTTP or HTTPS scheme, host, and explicit port, with no path, userinfo,
+query, fragment, or whitespace. A joining peer must specify its own URI.
+
+In Qdrant 1.19.0, an existing Raft state selects recovery and skips initial
+bootstrap even when the unit still contains `--bootstrap`. `--uri` is likewise
+ignored during recovery; changing it does not migrate an existing peer
+address. Keep storage persistent, and never use `--reinit` for routine
+convergence. The role does not delete or rebuild storage or manage membership.
+
+Qdrant exposes `/metrics` on HTTP 6333 without an exporter or extra setting.
+With an API key configured, requests to `/metrics` require the `api-key` header
+in Qdrant 1.19.0. `/readyz` remains unauthenticated.
+
+`make test` checks the command and URI contract locally. With a running Docker
+daemon, `bash tests/test_cluster_integration.sh` additionally creates three
+disposable 1.19.0 peers, a temporary test collection, and verifies identity
+through rolling restarts and loss of the original bootstrap peer.
 
 ## Service And Paths
 
@@ -93,7 +138,7 @@ the Qdrant binary is present.
 ## Non-goals
 
 - Collection creation or migration.
-- Cluster bootstrap or membership management.
+- Cluster membership management.
 - Backup and restore workflows.
 - TLS certificate provisioning.
 - Firewall management.
@@ -103,3 +148,6 @@ the Qdrant binary is present.
 
 - https://qdrant.tech/documentation/guides/installation/
 - https://qdrant.tech/documentation/guides/configuration/
+- https://qdrant.tech/documentation/distributed_deployment/
+- https://qdrant.tech/documentation/security/
+- https://qdrant.tech/documentation/operations/monitoring/

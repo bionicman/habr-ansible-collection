@@ -1,0 +1,98 @@
+---
+- name: Test Qdrant cluster service contract
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_facts:
+      distribution: Ubuntu
+      distribution_release: noble
+      architecture: x86_64
+  vars_files:
+    - ../defaults/main.yml
+    - ../vars/main.yml
+  tasks:
+    - name: Verify unchanged standalone command
+      ansible.builtin.assert:
+        that:
+          - _qdrant_exec_start == '/usr/bin/qdrant'
+        quiet: true
+
+    - name: Verify unchanged managed standalone command
+      ansible.builtin.assert:
+        that:
+          - _qdrant_exec_start == '/usr/bin/qdrant --config-path /etc/qdrant/90-ansible.yaml'
+        quiet: true
+      vars:
+        qdrant_config_manage: true
+
+    - name: Validate initial peer URI
+      ansible.builtin.include_role:
+        name: qdrant
+        tasks_from: validate
+      vars:
+        qdrant_cluster_uri: http://192.0.2.1:6335
+
+    - name: Verify initial peer command
+      ansible.builtin.assert:
+        that:
+          - _qdrant_exec_start == '/usr/bin/qdrant --uri http://192.0.2.1:6335'
+        quiet: true
+      vars:
+        qdrant_cluster_uri: http://192.0.2.1:6335
+
+    - name: Validate joining peer URIs
+      ansible.builtin.include_role:
+        name: qdrant
+        tasks_from: validate
+      vars:
+        qdrant_cluster_uri: http://192.0.2.2:6335
+        qdrant_cluster_bootstrap: http://192.0.2.1:6335
+
+    - name: Verify joining peer command
+      ansible.builtin.assert:
+        that:
+          - _qdrant_exec_start == '/usr/bin/qdrant --uri http://192.0.2.2:6335 --bootstrap http://192.0.2.1:6335'
+        quiet: true
+      vars:
+        qdrant_cluster_uri: http://192.0.2.2:6335
+        qdrant_cluster_bootstrap: http://192.0.2.1:6335
+
+    - name: Initialize missing API key result
+      ansible.builtin.set_fact:
+        qdrant_missing_api_key_rejected: false
+
+    - name: Reject empty admin key with internal authentication enabled
+      block:
+        - name: Validate empty Qdrant admin key
+          ansible.builtin.include_role:
+            name: qdrant
+            tasks_from: validate
+          vars:
+            qdrant_config_manage: true
+            qdrant_config_overrides:
+              service:
+                api_key: ''
+                enforce_internal_auth: true
+      rescue:
+        - name: Record empty admin key rejection
+          ansible.builtin.set_fact:
+            qdrant_missing_api_key_rejected: true
+
+    - name: Verify empty admin key rejection
+      ansible.builtin.assert:
+        that:
+          - qdrant_missing_api_key_rejected
+        quiet: true
+
+    - name: Check invalid peer URIs
+      ansible.builtin.include_tasks: cluster_invalid_case.yml
+      loop:
+        - { uri: 'http://192.0.2.1:6335/path', bootstrap: '' }
+        - { uri: 'http://192.0.2.1:0', bootstrap: '' }
+        - { uri: 'http://192.0.2.1:65536', bootstrap: '' }
+        - { uri: 'http://user@192.0.2.1:6335', bootstrap: '' }
+        - { uri: 'http://192.0.2.1:6335', bootstrap: 'http://192.0.2.2:6335/path' }
+        - { uri: '', bootstrap: 'http://192.0.2.1:6335' }
+      loop_control:
+        loop_var: qdrant_invalid_case

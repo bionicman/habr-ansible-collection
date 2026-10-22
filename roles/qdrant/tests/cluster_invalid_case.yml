@@ -1,0 +1,24 @@
+---
+- name: Initialize invalid URI result
+  ansible.builtin.set_fact:
+    qdrant_invalid_uri_rejected: false
+
+- name: Reject invalid Qdrant peer URI
+  block:
+    - name: Validate invalid Qdrant peer URI
+      ansible.builtin.include_role:
+        name: qdrant
+        tasks_from: validate
+      vars:
+        qdrant_cluster_uri: "{{ qdrant_invalid_case.uri }}"
+        qdrant_cluster_bootstrap: "{{ qdrant_invalid_case.bootstrap }}"
+  rescue:
+    - name: Record invalid peer URI rejection
+      ansible.builtin.set_fact:
+        qdrant_invalid_uri_rejected: true
+
+- name: Verify invalid peer URI rejection
+  ansible.builtin.assert:
+    that:
+      - qdrant_invalid_uri_rejected
+    quiet: true

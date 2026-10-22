@@ -17,6 +17,8 @@
       - qdrant_binary_path is match('^/')
       - qdrant_config_manage is boolean
       - qdrant_config_overrides is mapping
+      - qdrant_cluster_uri is string
+      - qdrant_cluster_bootstrap is string
       - qdrant_service_enabled is boolean
       - qdrant_service_state in ['started', 'stopped']
       - qdrant_service_restart in ['no', 'on-success', 'on-failure', 'always']
@@ -39,3 +41,48 @@
       Managed Qdrant configuration requires an absolute qdrant_config_path and
       a non-empty qdrant_config_overrides mapping.
   when: qdrant_config_manage | bool
+
+- name: Require non-empty Qdrant API key when configured
+  ansible.builtin.assert:
+    that:
+      - qdrant_config_overrides.service.api_key is string
+      - qdrant_config_overrides.service.api_key | length > 0
+    fail_msg: Qdrant service.api_key must be non-empty when configured.
+  no_log: true
+  when:
+    - qdrant_config_manage | bool
+    - qdrant_config_overrides.service is defined
+    - qdrant_config_overrides.service.api_key is defined
+
+- name: Require Qdrant API key for enforced internal authentication
+  ansible.builtin.assert:
+    that:
+      - qdrant_config_overrides.service.api_key is defined
+      - qdrant_config_overrides.service.api_key is string
+      - qdrant_config_overrides.service.api_key | length > 0
+    fail_msg: Qdrant enforce_internal_auth requires a non-empty service.api_key.
+  no_log: true
+  when:
+    - qdrant_config_manage | bool
+    - qdrant_config_overrides.service is defined
+    - qdrant_config_overrides.service.enforce_internal_auth | default(false) | bool
+
+- name: Validate Qdrant peer URIs
+  ansible.builtin.assert:
+    that:
+      - item is match('^https?://[A-Za-z0-9][A-Za-z0-9.-]*:[0-9]{1,5}$')
+      - item.rsplit(':', 1)[-1] | int > 0
+      - item.rsplit(':', 1)[-1] | int < 65536
+    fail_msg: >-
+      Qdrant peer URIs must be http(s) URLs with a host and TCP port,
+      without userinfo, path, query, fragment, or whitespace.
+  loop: "{{ [qdrant_cluster_uri, qdrant_cluster_bootstrap] | reject('equalto', '') | list }}"
+  loop_control:
+    label: Qdrant peer URI
+
+- name: Require an advertised URI when joining a Qdrant cluster
+  ansible.builtin.assert:
+    that:
+      - qdrant_cluster_uri | length > 0
+    fail_msg: qdrant_cluster_bootstrap requires qdrant_cluster_uri.
+  when: qdrant_cluster_bootstrap | length > 0

@@ -12,3 +12,15 @@ qdrant_architecture_map:
 qdrant_package_checksums:
   1.19.0-1-amd64: >-
     sha256:2c73614176642aeb8da5127fb583b4a63398e89c05c87eb2dc12faf1ad9c19ea
+
+_qdrant_exec_start: >-
+  {{ qdrant_binary_path }}{{
+    ' --config-path ' ~ qdrant_config_path
+    if qdrant_config_manage | bool else ''
+  }}{{
+    ' --uri ' ~ qdrant_cluster_uri
+    if qdrant_cluster_uri | length > 0 else ''
+  }}{{
+    ' --bootstrap ' ~ qdrant_cluster_bootstrap
+    if qdrant_cluster_bootstrap | length > 0 else ''
+  }}

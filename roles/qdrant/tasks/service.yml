@@ -30,12 +30,7 @@
             Group: "{{ qdrant_group }}"
             WorkingDirectory: "{{ qdrant_var_dir }}"
             ExecStart:
-              - >-
-                {{ qdrant_binary_path }}{{
-                  ' --config-path ' ~ qdrant_config_path
-                  if qdrant_config_manage | bool
-                  else ''
-                }}
+              - "{{ _qdrant_exec_start }}"
             Restart: "{{ qdrant_service_restart }}"
             RestartSec: "{{ qdrant_service_restart_sec }}"
             TimeoutStopSec: "{{ qdrant_service_timeout_stop_sec }}"
