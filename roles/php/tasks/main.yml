@@ -50,6 +50,41 @@
     - php_repository
     - apt
 
+- name: Validate Sury PHP repository support
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution_release'] in php_sury_supported_releases
+    fail_msg: sury currently supports only Ubuntu Jammy, Noble and Resolute.
+  when: php_repository == 'sury'
+  tags:
+    - php
+    - php_repository
+
+- name: Configure Sury PHP repository
+  ansible.builtin.include_role:
+    name: habr.linuxhost.apt_repo
+    apply:
+      tags:
+        - php
+        - php_repository
+        - apt
+  vars:
+    apt_repo_config:
+      name: "{{ php_sury_repository_name }}"
+      url: "{{ php_sury_repository_url }}"
+      suite: "{{ ansible_facts['distribution_release'] }}"
+      components:
+        - main
+      key_url: "{{ php_sury_repository_key_url }}"
+      state: present
+  when:
+    - php_repository == 'sury'
+    - php_repository_manage | bool
+  tags:
+    - php
+    - php_repository
+    - apt
+
 - name: Apply PHP repository cache update
   ansible.builtin.meta: flush_handlers
   tags:
