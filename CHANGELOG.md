@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [3.1.2] - 2026-10-23
+
+### Added
+- `php`: Support the direct Sury repository on Ubuntu Jammy, Noble and Resolute
+  through the existing repository helper, without changing package installation
+  or service management and without adding APT preferences.
+
 ## [3.1.1] - 2026-10-18
 
 ### Added
