@@ -12,7 +12,13 @@ php_ondrej_supported_releases:
 php_supported_repositories:
   - ubuntu
   - ppa_ondrej
+  - sury
   - unmanaged
+
+php_sury_supported_releases:
+  - jammy
+  - noble
+  - resolute
 
 php_supported_sapis:
   - cli

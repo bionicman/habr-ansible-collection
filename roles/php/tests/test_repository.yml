@@ -1,0 +1,48 @@
+---
+- name: Test Sury repository contract without changing APT
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../defaults/main.yml
+    - ../vars/main.yml
+  vars:
+    php_repository_tasks: "{{ lookup('ansible.builtin.file', '../tasks/main.yml') | from_yaml }}"
+    php_sury_validation: >-
+      {{ php_repository_tasks
+         | selectattr('name', 'equalto', 'Validate Sury PHP repository support') | first }}
+    php_sury_configuration: >-
+      {{ php_repository_tasks
+         | selectattr('name', 'equalto', 'Configure Sury PHP repository') | first }}
+  tasks:
+    - name: Verify the existing default and opt-in Sury selection
+      ansible.builtin.assert:
+        that:
+          - php_repository == 'ubuntu'
+          - php_repository_manage
+          - php_supported_repositories == ['ubuntu', 'ppa_ondrej', 'sury', 'unmanaged']
+          - php_ondrej_supported_releases == ['jammy', 'noble']
+          - php_sury_configuration['ansible.builtin.include_role'].name == 'habr.linuxhost.apt_repo'
+          - php_sury_configuration.when == ["php_repository == 'sury'", 'php_repository_manage | bool']
+          - php_sury_repository_name == 'sury-php'
+          - php_sury_repository_url == 'https://packages.sury.org/php/'
+          - php_sury_repository_key_url == 'https://packages.sury.org/php/apt.gpg'
+          - "'php_sury_repository_name' in php_sury_configuration.vars.apt_repo_config.name"
+          - "'php_sury_repository_url' in php_sury_configuration.vars.apt_repo_config.url"
+          - "'php_sury_repository_key_url' in php_sury_configuration.vars.apt_repo_config.key_url"
+          - >-
+            "ansible_facts['distribution_release']" in php_sury_configuration.vars.apt_repo_config.suite
+          - php_sury_configuration.vars.apt_repo_config.components == ['main']
+          - php_sury_configuration.vars.apt_repo_config.state == 'present'
+      vars:
+        ansible_facts:
+          distribution_release: resolute
+
+    - name: Verify supported suites and the conditional rejection contract
+      ansible.builtin.assert:
+        that:
+          - php_sury_supported_releases == ['jammy', 'noble', 'resolute']
+          - php_sury_validation.when == "php_repository == 'sury'"
+          - >-
+            php_sury_validation['ansible.builtin.assert'].that ==
+            ["ansible_facts['distribution_release'] in php_sury_supported_releases"]

@@ -7,7 +7,7 @@ under `mods-available`.
 
 ## Variables
 
-- `php_repository`: `ubuntu`, `ppa_ondrej`, or `unmanaged` (default: `ubuntu`).
+- `php_repository`: `ubuntu`, `ppa_ondrej`, `sury`, or `unmanaged` (default: `ubuntu`).
 - `php_repository_manage`: manage the selected external repository (default:
   `true`).
 - `php_versions`: mapping keyed by quoted `major.minor` versions.
@@ -72,3 +72,13 @@ This supports adoption without leaving two files that declare the same pool.
 The Ubuntu archive provides its distribution PHP series. The Ondrej PPA is
 accepted only on releases currently published by that PPA. Use `unmanaged`
 when an operator or another role supplies an internal repository.
+
+`sury` uses the direct `https://packages.sury.org/php/` repository for Ubuntu
+Jammy, Noble and Resolute, with a repository-scoped signing key managed through
+`apt_repo`. `php_sury_repository_name`, `php_sury_repository_url` and
+`php_sury_repository_key_url` configure its definition. It follows the existing
+repository-management path and honors `php_repository_manage`; it adds no APT
+preferences or automatic removal of other sources. APT's normal candidate
+selection applies. Package installation, FPM configuration and service handling
+are unchanged. Migrating an established runtime remains a separate maintenance
+operation. Do not use a Debian suite or another Ubuntu release's packages.

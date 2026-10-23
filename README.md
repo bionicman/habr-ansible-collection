@@ -51,7 +51,7 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `nodejs`: Declarative system and user Node.js environments through Ubuntu, NodeSource or NVM.
 - `otel_collector`: Installs and manages OpenTelemetry Collector Contrib from a verified official Debian package.
 - `packages`: Declarative management of APT packages and .deb URLs.
-- `php`: Installs and configures parallel PHP CLI and FPM versions.
+- `php`: Installs and configures parallel PHP CLI and FPM versions from Ubuntu, the Ondrej PPA or Sury.
 - `postgres`: Installs and configures a standalone PostgreSQL server from PGDG.
 - `postgres_assets`: Manages PostgreSQL application roles, databases, and extensions.
 - `python_venv`: Creates application Python virtual environments with pinned dependencies.
