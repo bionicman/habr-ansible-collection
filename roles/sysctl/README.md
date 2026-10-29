@@ -7,6 +7,10 @@ live kernel values. The role is independent of host topology and workloads.
 
 `sysctl_config` is a flat mapping from sysctl names to string or numeric values.
 It defaults to `{}`. Dots in YAML mapping keys are ordinary characters.
+String values are trimmed. Quoted boolean-like strings use the same
+normalization as `ansible.posix.sysctl`: `y`, `yes`, `on`, `true`, and `t`
+become `1`, while `n`, `no`, `off`, `false`, and `f` become `0`. Native YAML
+booleans are rejected; use an explicit numeric value or a quoted string.
 
 ```yaml
 sysctl_config:

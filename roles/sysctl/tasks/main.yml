@@ -1,32 +1,19 @@
 ---
-- name: Validate sysctl configuration
-  ansible.builtin.assert:
-    that:
-      - sysctl_config is mapping
-    fail_msg: sysctl_config must be a mapping of kernel keys to scalar values
-
-- name: Validate sysctl entries
-  ansible.builtin.assert:
-    that:
-      - item.key is match('^[a-zA-Z0-9_.]+$')
-      - item.value is string or item.value is number
-      - item.value is not boolean
-      - "'\\n' not in (item.value | string)"
-    fail_msg: "Invalid sysctl_config entry: {{ item.key }}"
-  loop: "{{ sysctl_config | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}"
+- name: Validate and normalize sysctl configuration
+  ansible.builtin.include_tasks: validate.yml
 
 - name: Inspect managed sysctl file
   ansible.builtin.stat:
     path: /etc/sysctl.d/90-ansible.conf
   register: _sysctl_file
+  become: true
 
 - name: Read existing sysctl file
   ansible.builtin.slurp:
     src: /etc/sysctl.d/90-ansible.conf
   register: _sysctl_existing
   when: _sysctl_file.stat.exists
+  become: true
 
 - name: Protect sysctl file owned by another manager
   ansible.builtin.assert:
@@ -51,7 +38,7 @@
     sysctl_set: true
     state: present
     reload: false
-  loop: "{{ sysctl_config | dict2items }}"
+  loop: "{{ _sysctl_config_effective | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
   become: true
