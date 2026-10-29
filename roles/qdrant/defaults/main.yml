@@ -30,6 +30,9 @@ qdrant_config_path: /etc/qdrant/90-ansible.yaml
 qdrant_config_no_log: true
 qdrant_config_overrides: {}
 
+qdrant_cluster_uri: ""
+qdrant_cluster_bootstrap: ""
+
 qdrant_service_name: qdrant
 qdrant_service_enabled: true
 qdrant_service_state: started

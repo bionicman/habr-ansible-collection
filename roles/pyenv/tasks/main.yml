@@ -1,0 +1,52 @@
+---
+- name: Validate pyenv declarations
+  ansible.builtin.include_tasks: validate.yml
+  tags:
+    - pyenv
+
+- name: Gather minimal platform facts for pyenv
+  ansible.builtin.setup:
+    gather_subset:
+      - '!all'
+      - min
+  when: pyenv_installations | length > 0
+  tags:
+    - pyenv
+
+- name: Validate Ubuntu and CPython compatibility
+  ansible.builtin.include_tasks: platform.yml
+  when: pyenv_installations | length > 0
+  tags:
+    - pyenv
+
+- name: Validate declared pyenv users before package changes
+  ansible.builtin.include_tasks: preflight_user.yml
+  loop: "{{ pyenv_installations }}"
+  loop_control:
+    loop_var: pyenv_installation
+    label: "{{ pyenv_installation.user }}"
+  when: pyenv_installations | length > 0
+  tags:
+    - pyenv
+
+- name: Install pyenv build dependencies
+  ansible.builtin.apt:
+    name: "{{ pyenv_build_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    install_recommends: false
+  become: true
+  when: pyenv_installations | length > 0
+  tags:
+    - pyenv
+
+- name: Materialize pyenv installations
+  ansible.builtin.include_tasks: installation.yml
+  loop: "{{ pyenv_installations }}"
+  loop_control:
+    loop_var: pyenv_installation
+    label: "{{ pyenv_installation.user }}"
+  when: pyenv_installations | length > 0
+  tags:
+    - pyenv

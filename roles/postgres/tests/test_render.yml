@@ -18,6 +18,99 @@
         user: example
         address: 192.0.2.10/32
         method: scram-sha-256
+    postgres_hba_cases:
+      - name: one host rule
+        rules:
+          - type: host
+            database: example
+            user: example
+            address: 192.0.2.10/32
+            method: scram-sha-256
+        expected_lines:
+          - '# Managed by Ansible. Local changes will be overwritten.'
+          - host example example 192.0.2.10/32 scram-sha-256
+      - name: four ordered host rules
+        rules:
+          - type: host
+            database: example
+            user: example
+            address: 192.0.2.10/32
+            method: scram-sha-256
+          - type: host
+            database: example
+            user: example
+            address: 192.0.2.11/32
+            method: scram-sha-256
+          - type: host
+            database: replication
+            user: replica
+            address: 192.0.2.12/32
+            method: scram-sha-256
+          - type: host
+            database: replication
+            user: replica
+            address: 192.0.2.13/32
+            method: scram-sha-256
+        expected_lines:
+          - '# Managed by Ansible. Local changes will be overwritten.'
+          - host example example 192.0.2.10/32 scram-sha-256
+          - host example example 192.0.2.11/32 scram-sha-256
+          - host replication replica 192.0.2.12/32 scram-sha-256
+          - host replication replica 192.0.2.13/32 scram-sha-256
+      - name: local and host rules
+        rules:
+          - type: local
+            database: all
+            user: postgres
+            method: peer
+          - type: hostssl
+            database: example
+            user: example
+            address: 192.0.2.14/32
+            method: scram-sha-256
+        expected_lines:
+          - '# Managed by Ansible. Local changes will be overwritten.'
+          - local all postgres peer
+          - hostssl example example 192.0.2.14/32 scram-sha-256
+      - name: optional rule options
+        rules:
+          - type: hostssl
+            database: example
+            user: example
+            address: 192.0.2.15/32
+            method: cert
+            options:
+              - clientname=DN
+              - map=example
+        expected_lines:
+          - '# Managed by Ansible. Local changes will be overwritten.'
+          - hostssl example example 192.0.2.15/32 cert clientname=DN map=example
+      - name: other supported host types
+        rules:
+          - type: hostnossl
+            database: example
+            user: example
+            address: 192.0.2.18/32
+            method: scram-sha-256
+          - type: hostgssenc
+            database: example
+            user: example
+            address: 192.0.2.16/32
+            method: scram-sha-256
+          - type: hostnogssenc
+            database: example
+            user: example
+            address: 192.0.2.17/32
+            method: scram-sha-256
+        expected_lines:
+          - '# Managed by Ansible. Local changes will be overwritten.'
+          - hostnossl example example 192.0.2.18/32 scram-sha-256
+          - hostgssenc example example 192.0.2.16/32 scram-sha-256
+          - hostnogssenc example example 192.0.2.17/32 scram-sha-256
+      - name: empty rules
+        rules: []
+        expected_lines:
+          - '# Managed by Ansible. Local changes will be overwritten.'
   tasks:
     - name: Render PostgreSQL configuration templates
       ansible.builtin.set_fact:
@@ -35,3 +128,21 @@
           - '"local all postgres peer" in postgres_rendered_hba'
           - '"host example example 192.0.2.10/32 scram-sha-256" in postgres_rendered_hba'
         quiet: true
+
+    - name: Verify complete rendered HBA records
+      ansible.builtin.assert:
+        that:
+          - rendered_hba.splitlines() == item.expected_lines
+          - rendered_hba == (item.expected_lines | join('\n')) ~ '\n'
+          - "'scram-sha-256host' not in rendered_hba"
+        quiet: true
+        fail_msg: "Incorrect HBA rendering for {{ item.name }}: {{ rendered_hba | to_json }}"
+      vars:
+        rendered_hba: >-
+          {{ lookup('ansible.builtin.template',
+             playbook_dir + '/../templates/90-ansible-hba.conf.j2',
+             template_vars={'postgres_hba_rules': item.rules},
+             trim_blocks=True) }}
+      loop: "{{ postgres_hba_cases }}"
+      loop_control:
+        label: "{{ item.name }}"

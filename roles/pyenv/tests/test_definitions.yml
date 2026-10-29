@@ -1,0 +1,71 @@
+---
+- name: Test pyenv definition checks in check and normal modes
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    pyenv_installation:
+      user: example
+      versions:
+        - '3.14.8'
+    pyenv_git_version: v2.8.7
+  tasks:
+    - name: Create isolated pyenv definitions test root
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: habr-pyenv-definitions-
+      register: pyenv_test_root
+
+    - name: Exercise definition checks
+      block:
+        - name: Create a pinned python-build definition
+          ansible.builtin.file:
+            path: "{{ pyenv_test_root.path }}/plugins/python-build/share/python-build"
+            state: directory
+            mode: '0755'
+
+        - name: Materialize a requested definition
+          ansible.builtin.copy:
+            dest: "{{ pyenv_test_root.path }}/plugins/python-build/share/python-build/3.14.8"
+            content: "# test definition\n"
+            mode: '0644'
+
+        - name: Validate an existing definition in normal mode
+          ansible.builtin.include_role:
+            name: pyenv
+            tasks_from: definitions
+          vars:
+            pyenv_root: "{{ pyenv_test_root.path }}"
+            pyenv_binary:
+              stat:
+                exists: true
+
+        - name: Reject a missing definition in normal mode
+          block:
+            - name: Validate a missing definition
+              ansible.builtin.include_role:
+                name: pyenv
+                tasks_from: definitions
+              vars:
+                pyenv_root: "{{ pyenv_test_root.path }}"
+                pyenv_binary:
+                  stat:
+                    exists: true
+                pyenv_installation:
+                  user: example
+                  versions:
+                    - '3.13.11'
+          rescue:
+            - name: Record rejected missing definition
+              ansible.builtin.set_fact:
+                pyenv_missing_definition_rejected: true
+
+        - name: Confirm missing definition was rejected
+          ansible.builtin.assert:
+            that:
+              - pyenv_missing_definition_rejected | default(false)
+      always:
+        - name: Remove isolated pyenv definitions test root
+          ansible.builtin.file:
+            path: "{{ pyenv_test_root.path }}"
+            state: absent

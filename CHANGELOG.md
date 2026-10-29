@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-10-29
+
+### Added
+- `pyenv`: Install pinned per-user pyenv checkouts and exact CPython releases,
+  with Ubuntu compatibility gates and validation of existing interpreters.
+- `qdrant`: Support optional distributed startup with explicit advertised and
+  bootstrap peer URIs, internal-auth validation, and cluster integration tests.
+- `redis`: Support opt-in Redis-owned runtime configuration for safe
+  `CONFIG REWRITE`, Sentinel announce settings, and discovered-master
+  verification.
+
+### Changed
+- `redis`: Protect writable server and Sentinel state with private directories,
+  restrictive file modes and service umasks, and verify the role of the master
+  currently reported by Sentinel.
+
+### Fixed
+- `postgres`: Preserve line breaks between managed HBA records when Ansible
+  trims template blocks.
+- `redis`: Reject failed Sentinel discovery and non-master `ROLE` replies, and
+  preserve fresh-state check mode before writable configuration files exist.
+- `qdrant`: Reject empty managed API keys and invalid distributed peer URIs
+  before service changes.
+
 ## [3.1.2] - 2026-10-23
 
 ### Added

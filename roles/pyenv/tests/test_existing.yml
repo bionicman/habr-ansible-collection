@@ -1,0 +1,89 @@
+---
+- name: Test existing CPython remains unchanged
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Read controller Python version
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - -c
+          - "import sys; print('.'.join(map(str, sys.version_info[:3])))"
+      register: pyenv_test_version
+      changed_when: false
+
+    - name: Create isolated pyenv test root
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: habr-pyenv-existing-
+      register: pyenv_test_root
+
+    - name: Verify existing interpreter on two runs
+      block:
+        - name: Create test version bin directory
+          ansible.builtin.file:
+            path: "{{ pyenv_test_root.path }}/versions/{{ pyenv_test_version.stdout }}/bin"
+            state: directory
+            mode: '0755'
+
+        - name: Reject incomplete version before any build
+          block:
+            - name: Validate incomplete version
+              ansible.builtin.include_role:
+                name: pyenv
+                tasks_from: version
+              vars:
+                pyenv_installation:
+                  user: tester
+                pyenv_root: "{{ pyenv_test_root.path }}"
+                pyenv_version: "{{ pyenv_test_version.stdout }}"
+
+          rescue:
+            - name: Record rejected incomplete version
+              ansible.builtin.set_fact:
+                pyenv_incomplete_version_rejected: true
+
+        - name: Confirm incomplete version was rejected
+          ansible.builtin.assert:
+            that:
+              - pyenv_incomplete_version_rejected | default(false)
+
+        - name: Link current interpreter as an existing installation
+          ansible.builtin.file:
+            src: "{{ ansible_playbook_python }}"
+            dest: >-
+              {{ pyenv_test_root.path }}/versions/{{ pyenv_test_version.stdout }}/bin/python{{ pyenv_test_version.stdout.rsplit('.', 1)[0] }}
+            state: link
+
+        - name: Validate existing version first time
+          ansible.builtin.include_role:
+            name: pyenv
+            tasks_from: version
+          vars:
+            pyenv_installation:
+              user: tester
+            pyenv_root: "{{ pyenv_test_root.path }}"
+            pyenv_version: "{{ pyenv_test_version.stdout }}"
+
+        - name: Validate existing version second time
+          ansible.builtin.include_role:
+            name: pyenv
+            tasks_from: version
+          vars:
+            pyenv_installation:
+              user: tester
+            pyenv_root: "{{ pyenv_test_root.path }}"
+            pyenv_version: "{{ pyenv_test_version.stdout }}"
+
+        - name: Assert existing version was not rebuilt
+          ansible.builtin.assert:
+            that:
+              - pyenv_version_directory.stat.exists
+              - pyenv_interpreter.stat.executable
+              - pyenv_python_check.rc == 0
+      always:
+        - name: Remove isolated pyenv test root
+          ansible.builtin.file:
+            path: "{{ pyenv_test_root.path }}"
+            state: absent

@@ -1,4 +1,16 @@
 ---
+- name: Inspect existing writable Redis runtime configuration
+  ansible.builtin.stat:
+    path: "{{ redis_server_runtime_config_file }}"
+  register: redis_runtime_config_before
+  when: redis_server_runtime_config_enabled | bool
+
+- name: Check static Redis policy before touching configuration files
+  ansible.builtin.include_tasks: server_config_preflight.yml
+  when:
+    - redis_server_runtime_config_enabled | bool
+    - redis_runtime_config_before.stat.exists
+
 - name: Ensure Redis include directory exists
   ansible.builtin.file:
     path: "{{ redis_server_config_dir }}"
@@ -30,6 +42,43 @@
     - Validate Redis server configuration
     - Restart Redis server
 
+- name: Ensure Redis runtime configuration directory exists
+  ansible.builtin.file:
+    path: "{{ redis_server_runtime_config_dir }}"
+    state: directory
+    owner: redis
+    group: redis
+    mode: "0700"
+  when: redis_server_runtime_config_enabled | bool
+
+- name: Seed writable Redis runtime configuration
+  ansible.builtin.template:
+    src: redis-runtime.conf.j2
+    dest: "{{ redis_server_runtime_config_file }}"
+    owner: redis
+    group: redis
+    mode: "0600"
+    force: false
+  no_log: "{{ redis_server_config_no_log }}"
+  notify:
+    - Validate Redis server configuration
+    - Restart Redis server
+  when:
+    - redis_server_runtime_config_enabled | bool
+    - not redis_runtime_config_before.stat.exists
+
+- name: Protect writable Redis runtime configuration
+  ansible.builtin.file:
+    path: "{{ redis_server_runtime_config_file }}"
+    state: file
+    owner: redis
+    group: redis
+    mode: "0600"
+  no_log: "{{ redis_server_config_no_log }}"
+  when:
+    - redis_server_runtime_config_enabled | bool
+    - not ansible_check_mode or redis_runtime_config_before.stat.exists
+
 - name: Ensure Redis systemd drop-in directory exists
   ansible.builtin.file:
     path: "{{ redis_server_systemd_dropin_dir }}"
@@ -38,7 +87,7 @@
     group: root
     mode: "0755"
 
-- name: Point packaged Redis service at the wrapper
+- name: Select packaged Redis service configuration
   ansible.builtin.template:
     src: redis-server.service.conf.j2
     dest: "{{ redis_server_systemd_dropin_file }}"

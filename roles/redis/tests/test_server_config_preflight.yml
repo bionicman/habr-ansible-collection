@@ -1,0 +1,91 @@
+---
+- name: Test Redis static policy preflight
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Load Redis defaults
+      ansible.builtin.include_vars:
+        file: ../defaults/main.yml
+
+    - name: Create isolated configuration directory
+      ansible.builtin.tempfile:
+        state: directory
+      register: redis_test_dir
+
+    - name: Set local configuration paths
+      ansible.builtin.set_fact:
+        redis_server_stock_config: "{{ redis_test_dir.path }}/stock.conf"
+        redis_server_config_dir: "{{ redis_test_dir.path }}/conf.d"
+        redis_server_wrapper_config: "{{ redis_test_dir.path }}/wrapper.conf"
+        redis_server_config_file: "{{ redis_test_dir.path }}/fragment.conf"
+        redis_server_runtime_config_file: "{{ redis_test_dir.path }}/runtime.conf"
+        redis_server_config:
+          requirepass: first-test-secret
+
+    - name: Write matching static configuration and runtime state
+      ansible.builtin.copy:
+        dest: "{{ item.dest }}"
+        content: "{{ item.content }}"
+        mode: "0600"
+      loop:
+        - dest: "{{ redis_server_wrapper_config }}"
+          content: "{{ lookup('template', '../templates/redis-ansible.conf.j2', keep_trailing_newline=True) }}"
+        - dest: "{{ redis_server_config_file }}"
+          content: "{{ lookup('template', '../templates/90-ansible.conf.j2', keep_trailing_newline=True) }}"
+        - dest: "{{ redis_server_runtime_config_file }}"
+          content: runtime-state
+      no_log: true
+
+    - name: Record configuration checksums
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        checksum_algorithm: sha256
+      loop:
+        - "{{ redis_server_wrapper_config }}"
+        - "{{ redis_server_config_file }}"
+      register: redis_before
+      no_log: true
+
+    - name: Allow an idempotent preflight with existing runtime state
+      ansible.builtin.include_tasks: ../tasks/server_config_preflight.yml
+
+    - name: Change a variable that does not affect static templates
+      ansible.builtin.set_fact:
+        redis_server_config_validation_timeout: 99
+
+    - name: Allow unchanged rendered content
+      ansible.builtin.include_tasks: ../tasks/server_config_preflight.yml
+
+    - name: Change the desired secret policy
+      ansible.builtin.set_fact:
+        redis_server_config:
+          requirepass: second-test-secret
+      no_log: true
+
+    - name: Reject policy changes repeatedly without touching files
+      ansible.builtin.include_tasks: reject_static_change.yml
+      loop:
+        - 1
+        - 2
+      loop_control:
+        loop_var: attempt
+      no_log: true
+
+    - name: Restore the original fragment policy
+      ansible.builtin.set_fact:
+        redis_server_config:
+          requirepass: first-test-secret
+      no_log: true
+
+    - name: Change the desired wrapper policy
+      ansible.builtin.set_fact:
+        redis_server_stock_config: "{{ redis_test_dir.path }}/different-stock.conf"
+
+    - name: Reject a wrapper content change without touching files
+      ansible.builtin.include_tasks: reject_static_change.yml
+
+    - name: Remove isolated configuration directory
+      ansible.builtin.file:
+        path: "{{ redis_test_dir.path }}"
+        state: absent

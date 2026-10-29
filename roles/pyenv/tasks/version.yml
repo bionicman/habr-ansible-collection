@@ -1,0 +1,54 @@
+---
+- name: "Inspect CPython version directory | {{ pyenv_installation.user ~ ' ' ~ pyenv_version }}"
+  ansible.builtin.stat:
+    path: "{{ pyenv_root }}/versions/{{ pyenv_version }}"
+  register: pyenv_version_directory
+
+- name: "Inspect CPython interpreter | {{ pyenv_installation.user ~ ' ' ~ pyenv_version }}"
+  ansible.builtin.stat:
+    path: "{{ pyenv_root }}/versions/{{ pyenv_version }}/bin/python{{ pyenv_version.rsplit('.', 1)[0] }}"
+  register: pyenv_interpreter
+
+- name: "Reject incomplete CPython installation | {{ pyenv_installation.user ~ ' ' ~ pyenv_version }}"
+  ansible.builtin.assert:
+    that:
+      - pyenv_interpreter.stat.exists
+      - pyenv_interpreter.stat.executable
+    fail_msg: >-
+      Existing {{ pyenv_root }}/versions/{{ pyenv_version }} is incomplete.
+      Inspect it, then explicitly repair or remove only this version directory before retrying.
+    quiet: true
+  when: pyenv_version_directory.stat.exists
+
+- name: "Build missing CPython | {{ pyenv_installation.user ~ ' ' ~ pyenv_version }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ pyenv_root }}/bin/pyenv"
+      - install
+      - "{{ pyenv_version }}"
+  environment:
+    HOME: "{{ pyenv_user_home }}"
+    PYENV_ROOT: "{{ pyenv_root }}"
+    PATH: "{{ pyenv_root }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+  become: true
+  become_user: "{{ pyenv_installation.user }}"
+  changed_when: true
+  when:
+    - not pyenv_version_directory.stat.exists
+    - not ansible_check_mode
+
+- name: "Verify CPython version and standard modules | {{ pyenv_installation.user ~ ' ' ~ pyenv_version }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ pyenv_root }}/versions/{{ pyenv_version }}/bin/python{{ pyenv_version.rsplit('.', 1)[0] }}"
+      - -c
+      - >-
+        import sys, sysconfig, ssl, sqlite3, bz2, lzma, zlib, ctypes, venv, ensurepip;
+        {{ 'import compression.zstd;' if pyenv_version is version('3.14.0', '>=') else '' }}
+        assert list(sys.version_info[:3]) == {{ pyenv_version.split('.') | map('int') | list | to_json }};
+        assert sys.implementation.name == 'cpython';
+        assert sysconfig.get_config_var('Py_GIL_DISABLED') != 1
+  register: pyenv_python_check
+  changed_when: false
+  when:
+    - not ansible_check_mode

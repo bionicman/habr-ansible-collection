@@ -1,0 +1,15 @@
+---
+- name: "Validate CPython support | {{ pyenv_installation.user }}"
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution_version'] != '20.04' or pyenv_version is version('3.14.0', '<')
+    fail_msg: >-
+      Ubuntu 20.04 provides libzstd 1.4.4, below the 1.4.5 minimum required by
+      CPython 3.14+ for compression.zstd. The role requires a complete standard
+      library and will not build a newer libzstd or add a third-party repository.
+      Choose Ubuntu 22.04+ for CPython {{ pyenv_version }}.
+    quiet: true
+  loop: "{{ pyenv_installation.versions }}"
+  loop_control:
+    loop_var: pyenv_version
+    label: "{{ pyenv_version }}"

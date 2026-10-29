@@ -34,6 +34,9 @@ redis_server_stock_config: /etc/redis/redis.conf
 redis_server_config_dir: /etc/redis/redis.conf.d
 redis_server_config_file: /etc/redis/redis.conf.d/90-ansible.conf
 redis_server_wrapper_config: /etc/redis/redis-ansible.conf
+redis_server_runtime_config_enabled: false
+redis_server_runtime_config_dir: /var/lib/redis/ansible
+redis_server_runtime_config_file: /var/lib/redis/ansible/redis.conf
 redis_server_systemd_dropin_dir: /etc/systemd/system/redis-server.service.d
 redis_server_systemd_dropin_file: >-
   /etc/systemd/system/redis-server.service.d/90-ansible.conf
@@ -63,8 +66,13 @@ redis_sentinel_systemd_dropin_file: >-
 
 redis_sentinel_bind: 127.0.0.1 -::1
 redis_sentinel_port: 26379
+redis_sentinel_announce_ip: ""
+redis_sentinel_announce_port: 0
 redis_sentinel_protected_mode: true
 redis_sentinel_requirepass: ""
 redis_sentinel_monitors: []
 redis_sentinel_no_log: true
 redis_sentinel_reseed: false
+redis_sentinel_verify_retries: 10
+redis_sentinel_verify_delay: 1
+redis_cli_binary: /usr/bin/redis-cli

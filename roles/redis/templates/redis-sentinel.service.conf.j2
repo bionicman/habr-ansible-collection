@@ -1,3 +1,4 @@
 [Service]
+UMask=0077
 ExecStart=
 ExecStart=/usr/bin/redis-sentinel {{ redis_sentinel_config_file }} --supervised systemd --daemonize no

@@ -1,0 +1,34 @@
+---
+# Empty input is a no-op. Each item describes one existing Unix user and the
+# exact CPython versions that must be installed below that user's pyenv root.
+pyenv_installations: []
+
+# This release contains the python-build definition for CPython 3.14.8. Do not
+# move this ref implicitly: upgrading pyenv is an explicit inventory change.
+pyenv_git_repository: https://github.com/pyenv/pyenv.git
+pyenv_git_version: v2.8.7
+
+# Common Ubuntu 20.04–26.04 LTS build prerequisites. libncurses-dev supplies
+# wide-character ncurses headers on all four releases. tk8.6-dev is available
+# throughout this range, unlike the tk-dev metapackage on Ubuntu 20.04.
+pyenv_build_packages:
+  - build-essential
+  - ca-certificates
+  - curl
+  - git
+  - libbz2-dev
+  - libffi-dev
+  - libgdbm-compat-dev
+  - libgdbm-dev
+  - liblzma-dev
+  - libncurses-dev
+  - libreadline-dev
+  - libsqlite3-dev
+  - libssl-dev
+  - libzstd-dev
+  - make
+  - pkg-config
+  - tk8.6-dev
+  - uuid-dev
+  - xz-utils
+  - zlib1g-dev

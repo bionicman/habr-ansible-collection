@@ -32,6 +32,13 @@
         or not redis_sentinel_enabled
         or redis_sentinel_package_state == 'present'
       - redis_server_config is mapping
+      - redis_server_runtime_config_enabled is boolean
+      - >-
+        not redis_server_runtime_config_enabled
+        or redis_server_runtime_config_file.startswith(redis_server_runtime_config_dir ~ '/')
+      - >-
+        not redis_server_runtime_config_enabled
+        or ('replicaof' not in redis_server_config and 'slaveof' not in redis_server_config)
       - redis_sysctl is mapping
       - redis_sentinel_monitors is sequence
       - redis_sentinel_monitors is not string

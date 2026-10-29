@@ -1,0 +1,7 @@
+---
+- name: Test pyenv no-op contract
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  roles:
+    - role: pyenv

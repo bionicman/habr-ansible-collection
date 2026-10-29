@@ -1,0 +1,152 @@
+---
+- name: Test Redis Sentinel discovery verification
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    redis_sentinel_port: 26379
+    redis_sentinel_requirepass: sentinel-test-password
+    redis_sentinel_monitor:
+      name: test-master
+      host: 127.0.0.1
+      port: 6379
+      auth_pass: redis-test-password
+    redis_sentinel_no_log: true
+    redis_sentinel_verify_retries: 1
+    redis_sentinel_verify_delay: 0
+  tasks:
+    - name: Create mock Redis CLI directory
+      ansible.builtin.tempfile:
+        state: directory
+      register: redis_mock_dir
+
+    - name: Install mock Redis CLI cases
+      ansible.builtin.copy:
+        dest: "{{ redis_mock_dir.path }}/{{ item }}"
+        mode: "0700"
+        content: |
+          #!/bin/sh
+          case "$(basename "$0")" in
+            down) exit 1 ;;
+            malformed) printf 'invalid address!\n99999\n'; exit 0 ;;
+            sentinel_auth)
+              echo 'WRONGPASS invalid credentials'
+              exit 0 ;;
+          esac
+          case " $* " in
+            *' SENTINEL GET-MASTER-ADDR-BY-NAME '*)
+              case "$(basename "$0")" in
+                bootstrap) printf '127.0.0.1\n6379\n' ;;
+                *) printf '127.0.0.2\n6379\n' ;;
+              esac ;;
+            *' ROLE '*)
+              case "$(basename "$0")" in
+                replica) printf 'slave\n' ;;
+                redis_auth) printf 'NOAUTH Authentication required\n' ;;
+                *) printf 'master\n0\n' ;;
+              esac ;;
+            *) exit 2 ;;
+          esac
+      loop:
+        - bootstrap
+        - failover
+        - replica
+        - down
+        - malformed
+        - sentinel_auth
+        - redis_auth
+
+    - name: Verify bootstrap master
+      ansible.builtin.include_tasks: ../tasks/sentinel_verify.yml
+      vars:
+        redis_cli_binary: "{{ redis_mock_dir.path }}/bootstrap"
+
+    - name: Verify a changed master after failover
+      ansible.builtin.include_tasks: ../tasks/sentinel_verify.yml
+      vars:
+        redis_cli_binary: "{{ redis_mock_dir.path }}/failover"
+
+    - name: Reject a replica reported as master
+      block:
+        - name: Verify a replica result is rejected
+          ansible.builtin.include_tasks: ../tasks/sentinel_verify.yml
+          vars:
+            redis_cli_binary: "{{ redis_mock_dir.path }}/replica"
+        - name: Fail when replica verification unexpectedly succeeds
+          ansible.builtin.fail:
+            msg: Replica was accepted
+      rescue:
+        - name: Check replica failure category
+          ansible.builtin.assert:
+            that:
+              - "'server unreachable or not a master' in ansible_failed_result.msg"
+            quiet: true
+
+    - name: Reject an unreachable Sentinel
+      block:
+        - name: Verify an unreachable Sentinel is rejected
+          ansible.builtin.include_tasks: ../tasks/sentinel_verify.yml
+          vars:
+            redis_cli_binary: "{{ redis_mock_dir.path }}/down"
+        - name: Fail when unreachable Sentinel verification unexpectedly succeeds
+          ansible.builtin.fail:
+            msg: Unreachable Sentinel was accepted
+      rescue:
+        - name: Check unreachable Sentinel failure category
+          ansible.builtin.assert:
+            that:
+              - "'Sentinel unreachable' in ansible_failed_result.msg"
+            quiet: true
+
+    - name: Reject an invalid Sentinel address and port
+      block:
+        - name: Verify an invalid address and port are rejected
+          ansible.builtin.include_tasks: ../tasks/sentinel_verify.yml
+          vars:
+            redis_cli_binary: "{{ redis_mock_dir.path }}/malformed"
+        - name: Fail when invalid Sentinel reply unexpectedly succeeds
+          ansible.builtin.fail:
+            msg: Invalid Sentinel reply was accepted
+      rescue:
+        - name: Check invalid address failure category
+          ansible.builtin.assert:
+            that:
+              - "'invalid master address and port' in ansible_failed_result.msg"
+            quiet: true
+
+    - name: Reject Sentinel authentication failure
+      block:
+        - name: Verify Sentinel authentication is required
+          ansible.builtin.include_tasks: ../tasks/sentinel_verify.yml
+          vars:
+            redis_cli_binary: "{{ redis_mock_dir.path }}/sentinel_auth"
+        - name: Fail when Sentinel authentication unexpectedly succeeds
+          ansible.builtin.fail:
+            msg: Sentinel authentication failure was accepted
+      rescue:
+        - name: Check Sentinel authentication failure category
+          ansible.builtin.assert:
+            that:
+              - "'authentication failed' in ansible_failed_result.msg"
+            quiet: true
+
+    - name: Reject Redis authentication failure
+      block:
+        - name: Verify Redis authentication is required
+          ansible.builtin.include_tasks: ../tasks/sentinel_verify.yml
+          vars:
+            redis_cli_binary: "{{ redis_mock_dir.path }}/redis_auth"
+        - name: Fail when Redis authentication unexpectedly succeeds
+          ansible.builtin.fail:
+            msg: Redis authentication failure was accepted
+      rescue:
+        - name: Check Redis authentication failure category
+          ansible.builtin.assert:
+            that:
+              - "'authentication failed' in ansible_failed_result.msg"
+            quiet: true
+
+    - name: Remove mock Redis CLI directory
+      ansible.builtin.file:
+        path: "{{ redis_mock_dir.path }}"
+        state: absent

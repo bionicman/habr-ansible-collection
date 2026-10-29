@@ -1,0 +1,20 @@
+---
+- name: Test first pyenv check mode run without a checkout
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    pyenv_installation:
+      user: example
+      versions:
+        - '3.14.8'
+    pyenv_git_version: v2.8.7
+    pyenv_root: /tmp/habr-pyenv-check-no-checkout
+    pyenv_binary:
+      stat:
+        exists: false
+  tasks:
+    - name: Skip python-build definition checks before the checkout exists
+      ansible.builtin.include_role:
+        name: pyenv
+        tasks_from: definitions

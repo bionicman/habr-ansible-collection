@@ -16,6 +16,28 @@ This makes package defaults transitive across Redis versions: upgrades replace
 or merge their own stock conffile as usual, while explicit role overrides keep
 winning because they are read last.
 
+For Sentinel-managed replication, set `redis_server_runtime_config_enabled:
+true` and omit `replicaof`/`slaveof` from `redis_server_config`. The service
+then starts with `/var/lib/redis/ansible/redis.conf`, which includes the static
+wrapper. Redis owns this file and its mode-0700 parent directory, so
+`CONFIG REWRITE` can persist runtime topology without changing Ansible policy.
+The role seeds the runtime file only when absent. After a one-time `REPLICAOF`
+bootstrap, issue `CONFIG REWRITE` on each new replica and verify its result;
+Sentinel also requests a rewrite when it changes replication topology. This
+mode is opt-in, and existing standalone and staging configurations retain the
+original root-owned wrapper. Do not use a static `replicaof` in an included
+configuration with this mode: it can override the topology on restart.
+
+Redis may append other non-default effective settings, including credentials,
+to its runtime file when rewriting it. Keep the runtime directory private to
+the `redis` user, exclude it from public backups and logs, and inspect its
+permissions after package upgrades. Ansible does not template over an existing
+runtime file. Redis 8.2.8 was observed creating rewritten files with mode 0644
+under a normal process umask. The service drop-ins set `UMask=0077` and the
+private directory remains mode 0700. Rewritten values may shadow later changes
+in the included static policy; the role fails if that policy changes while
+runtime state already exists, requiring a controlled migration before restart.
+
 `redis_server_config` is a mapping from an exact Redis directive to a value.
 Booleans render as `yes`/`no`, `null` renders a valueless directive, and a list
 renders the directive once per item. Other values are emitted verbatim; quote
@@ -56,6 +78,7 @@ redis_server_service_state: started
 redis_server_config_manage: true
 redis_server_config_no_log: true
 redis_server_config: {}
+redis_server_runtime_config_enabled: false
 
 redis_sysctl: {}
 
@@ -64,6 +87,8 @@ redis_sentinel_bind: 127.0.0.1 -::1
 redis_sentinel_port: 26379
 redis_sentinel_protected_mode: true
 redis_sentinel_requirepass: ""
+redis_sentinel_announce_ip: ""
+redis_sentinel_announce_port: 0
 redis_sentinel_monitors: []
 redis_sentinel_reseed: false
 ```
@@ -116,11 +141,23 @@ topology. The role therefore never uses that stock example and never templates a
 complete file on every run. It seeds `/etc/redis/sentinel-ansible.conf` only
 when absent, gives it to the `redis` user, and starts the packaged service with
 that writable state file through a systemd drop-in.
+Set `redis_sentinel_config_file` to a file under
+`redis_server_runtime_config_dir` for a private state directory on new
+installations. The role creates that directory with mode 0700. Existing users
+retain the historical path unless they explicitly change it. Rewritten
+Sentinel state can contain both Sentinel and Redis credentials.
 
 Every declared monitor is checked after startup with
-`SENTINEL GET-MASTER-ADDR-BY-NAME`. Both the Sentinel client password and each
-monitor's `auth_pass` should come from Ansible Vault; Sentinel task output is
-hidden by default.
+`SENTINEL GET-MASTER-ADDR-BY-NAME`, then `ROLE` on the reported endpoint. The
+reported master may differ from the seed after failover; the check requires a
+valid address and port, a reachable server, and an authenticated `master` role.
+Raw command output remains hidden by default, while failures report whether
+authentication, discovery, or role verification failed. This is a per-Sentinel
+check; consumers with several Sentinels must separately confirm that they
+agree on one master. Both the Sentinel client password and each monitor's
+`auth_pass` should come from a secret store.
+Bootstrap syntax validation starts a temporary Sentinel using loopback monitor
+addresses and no announce settings, so it does not join the configured HA group.
 
 ```yaml
 redis_server_enabled: false
@@ -138,9 +175,9 @@ redis_sentinel_monitors:
 ```
 
 Monitor variables are bootstrap inputs rather than a whole-file desired state.
-Changing them after the seed exists intentionally fails the discovery check
-instead of erasing Sentinel runtime state. API-based monitor reconciliation and
-credential rotation are separate future capabilities.
+Changing them after the seed exists does not update Sentinel's runtime state.
+API-based monitor reconciliation and credential rotation are separate future
+capabilities.
 
 Setting `redis_sentinel_reseed: true` explicitly stops Sentinel and removes its
 writable state before recreating it from the bootstrap variables. This is a
