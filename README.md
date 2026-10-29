@@ -54,8 +54,9 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `php`: Installs and configures parallel PHP CLI and FPM versions from Ubuntu, the Ondrej PPA or Sury.
 - `postgres`: Installs and configures a standalone PostgreSQL server from PGDG.
 - `postgres_assets`: Manages PostgreSQL application roles, databases, and extensions.
+- `pyenv`: Installs pinned per-user pyenv checkouts and exact CPython releases.
 - `python_venv`: Creates application Python virtual environments with pinned dependencies.
-- `qdrant`: Installs a pinned Qdrant Debian package and manages a standalone service.
+- `qdrant`: Installs a pinned Qdrant Debian package and manages a systemd service with optional distributed startup.
 - `redis`: Installs Redis Server and optional Sentinel without replacing package defaults.
 - `signoz`: Installs pinned SigNoz Community Core and Collector archives as ordered native systemd services.
 - `ssh_authorized_keys`: Manages SSH public keys through catalogs, groups and per-user contracts.
