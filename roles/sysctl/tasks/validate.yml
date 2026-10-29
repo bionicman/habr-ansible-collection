@@ -1,0 +1,44 @@
+---
+- name: Validate sysctl configuration container
+  ansible.builtin.assert:
+    that:
+      - sysctl_config is mapping
+    fail_msg: sysctl_config must be a mapping of kernel keys to scalar values
+
+- name: Validate sysctl entries
+  ansible.builtin.assert:
+    that:
+      - item.key is match('^[a-zA-Z0-9_.]+$')
+      - item.value is string or item.value is number
+      - item.value is not boolean
+      - "'\\n' not in (item.value | string)"
+    fail_msg: "Invalid sysctl_config entry: {{ item.key }}"
+  loop: "{{ sysctl_config | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Initialize normalized sysctl configuration
+  ansible.builtin.set_fact:
+    _sysctl_config_effective: {}
+
+- name: Normalize sysctl values
+  ansible.builtin.set_fact:
+    _sysctl_config_effective: >-
+      {{
+        _sysctl_config_effective
+        | combine({item.key: _sysctl_normalized_value})
+      }}
+  vars:
+    _sysctl_normalized_value: >-
+      {{
+        '1'
+        if item.value is string and item.value | trim | lower in ['y', 'yes', 'on', '1', 'true', 't']
+        else '0'
+        if item.value is string and item.value | trim | lower in ['n', 'no', 'off', '0', 'false', 'f']
+        else item.value | trim
+        if item.value is string
+        else item.value | string
+      }}
+  loop: "{{ sysctl_config | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"

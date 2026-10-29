@@ -1,0 +1,26 @@
+---
+- name: Test sysctl configuration rendering
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    sysctl_config:
+      net.example.true: "on"
+      net.example.string: " cubic "
+      net.example.number: 8192
+  tasks:
+    - name: Normalize sysctl values for rendering
+      ansible.builtin.include_tasks: ../tasks/validate.yml
+
+    - name: Render sysctl configuration
+      ansible.builtin.set_fact:
+        sysctl_rendered: "{{ lookup('ansible.builtin.template', '../templates/90-ansible.conf.j2') }}"
+
+    - name: Verify stable sysctl rendering
+      ansible.builtin.assert:
+        that:
+          - "'net.example.number = 8192' in sysctl_rendered"
+          - "'net.example.string = cubic' in sysctl_rendered"
+          - "'net.example.true = 1' in sysctl_rendered"
+          - "'net.example.true = on' not in sysctl_rendered"
+        quiet: true
