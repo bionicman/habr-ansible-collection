@@ -101,7 +101,9 @@
     group: redis
     mode: "0600"
   no_log: "{{ redis_sentinel_no_log }}"
-  when: redis_sentinel_binary.stat.exists
+  when:
+    - redis_sentinel_binary.stat.exists
+    - not ansible_check_mode or redis_sentinel_state_before.stat.exists
 
 - name: Ensure Redis Sentinel systemd drop-in directory exists
   ansible.builtin.file:

@@ -1,0 +1,37 @@
+---
+- name: Test Redis fresh-state check-mode guards
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Load Redis server configuration tasks
+      ansible.builtin.set_fact:
+        redis_server_config_tasks: >-
+          {{ lookup('ansible.builtin.file', '../tasks/server_config.yml') | from_yaml }}
+
+    - name: Load Redis Sentinel tasks
+      ansible.builtin.set_fact:
+        redis_sentinel_tasks: >-
+          {{ lookup('ansible.builtin.file', '../tasks/sentinel.yml') | from_yaml }}
+
+    - name: Select writable-state protection tasks
+      ansible.builtin.set_fact:
+        redis_runtime_protection: >-
+          {{ redis_server_config_tasks
+             | selectattr('name', 'equalto', 'Protect writable Redis runtime configuration')
+             | first }}
+        redis_sentinel_protection: >-
+          {{ redis_sentinel_tasks
+             | selectattr('name', 'equalto', 'Protect writable Redis Sentinel state')
+             | first }}
+
+    - name: Verify fresh files are not inspected before check mode materializes them
+      ansible.builtin.assert:
+        that:
+          - >-
+            'not ansible_check_mode or redis_runtime_config_before.stat.exists'
+            in redis_runtime_protection.when
+          - >-
+            'not ansible_check_mode or redis_sentinel_state_before.stat.exists'
+            in redis_sentinel_protection.when
+        quiet: true
