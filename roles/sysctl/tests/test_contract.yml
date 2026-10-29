@@ -1,0 +1,41 @@
+---
+- name: Test sysctl value contract
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    sysctl_config:
+      net.example.number: 2048
+      net.example.true: " yes "
+      net.example.false: " OFF "
+      net.example.string: " cubic "
+  tasks:
+    - name: Normalize supported sysctl values
+      ansible.builtin.include_tasks: ../tasks/validate.yml
+
+    - name: Verify normalized sysctl values
+      ansible.builtin.assert:
+        that:
+          - _sysctl_config_effective['net.example.number'] == '2048'
+          - _sysctl_config_effective['net.example.true'] == '1'
+          - _sysctl_config_effective['net.example.false'] == '0'
+          - _sysctl_config_effective['net.example.string'] == 'cubic'
+        quiet: true
+
+    - name: Reject native YAML booleans
+      block:
+        - name: Validate a native boolean sysctl value
+          ansible.builtin.include_tasks: ../tasks/validate.yml
+          vars:
+            sysctl_config:
+              net.example.boolean: true
+
+        - name: Fail when a native boolean was accepted
+          ansible.builtin.fail:
+            msg: Native boolean sysctl value was accepted
+      rescue:
+        - name: Verify native boolean rejection
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.name == 'Validate sysctl entries'
+            quiet: true

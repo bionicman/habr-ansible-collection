@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-10-29
+
+### Added
+- `sysctl`: Manage a dedicated persistent sysctl file and its declared live
+  kernel values, with ownership protection, normalized values, and contract
+  tests.
+
 ## [3.2.0] - 2026-10-29
 
 ### Added

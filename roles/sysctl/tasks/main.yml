@@ -1,0 +1,44 @@
+---
+- name: Validate and normalize sysctl configuration
+  ansible.builtin.include_tasks: validate.yml
+
+- name: Inspect managed sysctl file
+  ansible.builtin.stat:
+    path: /etc/sysctl.d/90-ansible.conf
+  register: _sysctl_file
+  become: true
+
+- name: Read existing sysctl file
+  ansible.builtin.slurp:
+    src: /etc/sysctl.d/90-ansible.conf
+  register: _sysctl_existing
+  when: _sysctl_file.stat.exists
+  become: true
+
+- name: Protect sysctl file owned by another manager
+  ansible.builtin.assert:
+    that:
+      - not _sysctl_file.stat.exists or (_sysctl_existing.content | b64decode).startswith('# Managed by habr.linuxhost.sysctl\n')
+    fail_msg: /etc/sysctl.d/90-ansible.conf exists but is not owned by habr.linuxhost.sysctl
+
+- name: Persist sysctl values
+  ansible.builtin.template:
+    src: 90-ansible.conf.j2
+    dest: /etc/sysctl.d/90-ansible.conf
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+
+- name: Apply and verify live sysctl values
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value | string }}"
+    sysctl_file: /etc/sysctl.d/90-ansible.conf
+    sysctl_set: true
+    state: present
+    reload: false
+  loop: "{{ _sysctl_config_effective | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  become: true
