@@ -75,7 +75,9 @@
     group: redis
     mode: "0600"
   no_log: "{{ redis_server_config_no_log }}"
-  when: redis_server_runtime_config_enabled | bool
+  when:
+    - redis_server_runtime_config_enabled | bool
+    - not ansible_check_mode or redis_runtime_config_before.stat.exists
 
 - name: Ensure Redis systemd drop-in directory exists
   ansible.builtin.file:

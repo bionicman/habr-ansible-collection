@@ -35,7 +35,12 @@
          (redis_sentinel_discovery.stdout | default('') ~ redis_sentinel_discovery.stderr | default(''))
          is search('(?i)NOAUTH|WRONGPASS|AUTH failed')
          else 'Sentinel unreachable or returned an invalid master address and port' }}.
-  when: redis_sentinel_discovery is failed
+  when: >-
+    redis_sentinel_discovery.rc != 0 or
+    redis_sentinel_discovery.stdout_lines | default([]) | length != 2 or
+    not (redis_sentinel_discovery.stdout_lines[0] | default('') is match('^[A-Za-z0-9][A-Za-z0-9_.:-]*$')) or
+    not (redis_sentinel_discovery.stdout_lines[1] | default('') is match('^[0-9]+$')) or
+    redis_sentinel_discovery.stdout_lines[1] | default('0') | int not in range(1, 65536)
 
 - name: Verify discovered Redis server role
   ansible.builtin.command:
@@ -70,4 +75,6 @@
          (redis_discovered_role.stdout | default('') ~ redis_discovered_role.stderr | default(''))
          is search('(?i)NOAUTH|WRONGPASS|AUTH failed')
          else 'server unreachable or not a master' }}.
-  when: redis_discovered_role is failed
+  when: >-
+    redis_discovered_role.rc != 0 or
+    redis_discovered_role.stdout_lines | default([]) | first | default('') != 'master'
