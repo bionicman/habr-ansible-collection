@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-10-29
+
 ### Added
 - `pyenv`: Install pinned per-user pyenv checkouts and exact CPython releases,
   with Ubuntu compatibility gates and validation of existing interpreters.
