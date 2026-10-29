@@ -1,0 +1,57 @@
+---
+- name: Validate sysctl configuration
+  ansible.builtin.assert:
+    that:
+      - sysctl_config is mapping
+    fail_msg: sysctl_config must be a mapping of kernel keys to scalar values
+
+- name: Validate sysctl entries
+  ansible.builtin.assert:
+    that:
+      - item.key is match('^[a-zA-Z0-9_.]+$')
+      - item.value is string or item.value is number
+      - item.value is not boolean
+      - "'\\n' not in (item.value | string)"
+    fail_msg: "Invalid sysctl_config entry: {{ item.key }}"
+  loop: "{{ sysctl_config | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Inspect managed sysctl file
+  ansible.builtin.stat:
+    path: /etc/sysctl.d/90-ansible.conf
+  register: _sysctl_file
+
+- name: Read existing sysctl file
+  ansible.builtin.slurp:
+    src: /etc/sysctl.d/90-ansible.conf
+  register: _sysctl_existing
+  when: _sysctl_file.stat.exists
+
+- name: Protect sysctl file owned by another manager
+  ansible.builtin.assert:
+    that:
+      - not _sysctl_file.stat.exists or (_sysctl_existing.content | b64decode).startswith('# Managed by habr.linuxhost.sysctl\n')
+    fail_msg: /etc/sysctl.d/90-ansible.conf exists but is not owned by habr.linuxhost.sysctl
+
+- name: Persist sysctl values
+  ansible.builtin.template:
+    src: 90-ansible.conf.j2
+    dest: /etc/sysctl.d/90-ansible.conf
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+
+- name: Apply and verify live sysctl values
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value | string }}"
+    sysctl_file: /etc/sysctl.d/90-ansible.conf
+    sysctl_set: true
+    state: present
+    reload: false
+  loop: "{{ sysctl_config | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  become: true

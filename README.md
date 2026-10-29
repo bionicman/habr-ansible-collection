@@ -62,6 +62,7 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `systemd_logind`: Manages `systemd-logind` configuration and user lingering.
 - `systemd_unit`: Declarative lifecycle management for one system or user unit.
 - `systemd_units`: Iterates over declarative system and user unit lifecycles.
+- `sysctl`: Manages a dedicated persistent sysctl file and the matching live kernel values.
 - `timezone`: Declarative management of the system timezone.
 - `users`: Declarative management of Linux users (UIDs, shells, groups).
 

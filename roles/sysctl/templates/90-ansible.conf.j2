@@ -1,0 +1,4 @@
+# Managed by habr.linuxhost.sysctl
+{% for key, value in sysctl_config | dictsort -%}
+{{ key }} = {{ value }}
+{% endfor -%}
