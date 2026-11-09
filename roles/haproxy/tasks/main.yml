@@ -18,10 +18,10 @@
     - haproxy
     - apt
 
-- name: "Install HAProxy packages"
+- name: "Install or upgrade HAProxy packages"  # noqa: package-latest
   ansible.builtin.apt:
     name: "{{ haproxy_packages }}"
-    state: present
+    state: latest
     update_cache: true
     cache_valid_time: 3600
   tags:
