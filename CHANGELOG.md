@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-11-09
+
+### Changed
+- `haproxy`: Upgrade role-managed packages to the latest available APT
+  candidate when the role runs, instead of leaving an older installed package.
+
 ## [3.3.0] - 2026-10-29
 
 ### Added
