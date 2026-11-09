@@ -4,7 +4,7 @@ Base role to install and configure the HAProxy server. It sets up the upstream P
 
 ## Scope
 
-- Dynamically resolves and installs the appropriate HAProxy version based on the Ubuntu release (e.g., 3.0 for Jammy, 3.3 for Noble).
+- Dynamically selects the HAProxy repository branch based on the Ubuntu release (e.g., 3.0 for Jammy, 3.3 for Noble) and keeps the listed packages at the latest available version from APT.
 - Manages the upstream HAProxy APT repository using the internal `apt_repo` helper.
 - Deploys a standardized, upstream-aligned base `haproxy.cfg` containing only `global` and `defaults` sections.
 - Configures the systemd unit to include all configurations from the `/etc/haproxy/conf.d/` directory, enabling a modular "sidecar" architecture.
@@ -15,7 +15,7 @@ Base role to install and configure the HAProxy server. It sets up the upstream P
 
 ### Service & Installation
 - `haproxy_version`: The HAProxy version to install. By default, it is dynamically resolved from `haproxy_version_matrix` based on the OS release.
-- `haproxy_packages`: List of packages to install (default: `["haproxy"]`).
+- `haproxy_packages`: List of packages to install and upgrade to the latest APT candidate (default: `["haproxy"]`).
 - `haproxy_service_enabled`: Whether the service should start on boot (default: `true`).
 - `haproxy_service_masked`: Whether the service should be masked (default: `false`).
 
