@@ -43,6 +43,10 @@ Booleans render as `yes`/`no`, `null` renders a valueless directive, and a list
 renders the directive once per item. Other values are emitted verbatim; quote
 values in YAML when Redis syntax requires quoting.
 
+For `save`, an explicit empty list renders `save ""`, disabling the stock
+snapshot schedule. Omitting `save` leaves the package's schedule in effect;
+a nonempty list renders one `save` directive per schedule.
+
 Configuration task output is hidden by default because this mapping may contain
 passwords. Secrets should still be stored in Ansible Vault.
 

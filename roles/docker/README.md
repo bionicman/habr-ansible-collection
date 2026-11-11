@@ -1,7 +1,7 @@
 # Docker
 
 Installs and performs baseline configuration of the current stable Docker
-Engine release from Docker's official APT repository on Ubuntu 24.04 LTS.
+Engine release from Docker's official APT repository on Ubuntu 24.04 or 26.04 LTS.
 
 ## Scope
 
@@ -15,9 +15,10 @@ Engine release from Docker's official APT repository on Ubuntu 24.04 LTS.
 - Optionally grant users access through the `docker` group.
 - Verify the CLI, daemon, Compose v2 plugin, and initial container execution.
 
-The role supports the `amd64` and `arm64` architectures. It does not manage
-firewalls, Docker Swarm, registries, rootless Docker, application containers,
-host hardening, or Docker's TCP API.
+The role supports Ubuntu 24.04 (`noble`) and 26.04 (`resolute`) on the `amd64`
+and `arm64` architectures. It does not manage firewalls, Docker Swarm,
+registries, rootless Docker, application containers, host hardening, or Docker's
+TCP API.
 
 ## Variables
 

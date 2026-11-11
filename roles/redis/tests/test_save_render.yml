@@ -1,0 +1,27 @@
+---
+- name: Test Redis save schedule rendering
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Render each save configuration
+      ansible.builtin.set_fact:
+        redis_save_results: >-
+          {{ (redis_save_results | default([])) +
+             [lookup('ansible.builtin.template', playbook_dir + '/../templates/90-ansible.conf.j2')] }}
+      vars:
+        redis_server_config: "{{ item }}"
+      loop:
+        - {}
+        - save: []
+        - save:
+            - 900 1
+            - 300 10
+
+    - name: Verify omitted, empty, and populated save schedules
+      ansible.builtin.assert:
+        that:
+          - redis_save_results[0].strip().splitlines() == ['# Ansible managed Redis overrides.']
+          - redis_save_results[1].strip().splitlines() == ['# Ansible managed Redis overrides.', 'save ""']
+          - redis_save_results[2].strip().splitlines() == ['# Ansible managed Redis overrides.', 'save 900 1', 'save 300 10']
+        quiet: true

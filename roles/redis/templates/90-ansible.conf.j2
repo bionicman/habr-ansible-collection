@@ -1,6 +1,8 @@
 # Ansible managed Redis overrides.
 {% for option, value in redis_server_config.items() %}
-{% if value is sequence and value is not string %}
+{% if option == 'save' and value is sequence and value is not string and value | length == 0 %}
+save ""
+{% elif value is sequence and value is not string %}
 {% for repeated_value in value %}
 {{ option }}{% if repeated_value is not none %} {{ repeated_value }}{% endif %}
 {{- '\n' -}}

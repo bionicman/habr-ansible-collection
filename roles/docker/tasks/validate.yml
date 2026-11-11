@@ -38,7 +38,7 @@
       - docker_smoke_test_image | length > 0
       - docker_apt_cache_valid_time | int >= 0
     fail_msg: >-
-      docker requires Ubuntu 24.04, an amd64 or arm64 architecture, valid
+      docker requires Ubuntu 24.04 or 26.04, an amd64 or arm64 architecture, valid
       repository settings, an optional daemon configuration mapping, and a
       user list.
 

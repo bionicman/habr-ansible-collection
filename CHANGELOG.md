@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-11-11
+
+### Added
+- `docker`: Support the official Docker APT repository on Ubuntu 26.04.
+
+### Fixed
+- `redis`: Render an explicit empty `save` schedule as `save ""` to disable
+  package-default snapshots.
+
 ## [3.4.0] - 2026-11-09
 
 ### Changed
