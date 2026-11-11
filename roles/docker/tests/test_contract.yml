@@ -36,6 +36,17 @@
       vars:
         docker_version: "5:29.8.0-1~ubuntu.24.04~noble"
 
+    - name: Validate Resolute Docker contract
+      ansible.builtin.include_role:
+        name: docker
+        tasks_from: validate
+      vars:
+        ansible_facts:
+          distribution: Ubuntu
+          distribution_release: resolute
+          architecture: x86_64
+        docker_version: "5:29.9.3-1~ubuntu.26.04~resolute"
+
     - name: Validate explicit empty Docker daemon configuration
       ansible.builtin.include_role:
         name: docker
