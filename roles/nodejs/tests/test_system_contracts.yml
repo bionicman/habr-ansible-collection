@@ -3,17 +3,13 @@
   hosts: localhost
   connection: local
   gather_facts: false
+  vars_files:
+    - ../vars/main.yml
   vars:
     ansible_facts:
       distribution: Ubuntu
-      distribution_release: noble
+      distribution_release: "{{ nodejs_test_release }}"
       architecture: x86_64
-    nodejs_supported_ubuntu_releases:
-      - focal
-      - jammy
-      - noble
-    nodejs_debian_architecture_map:
-      x86_64: amd64
     current_nodejs_environment:
       name: system-node
       scope: system
@@ -25,22 +21,23 @@
   tasks:
     - name: Validate Ubuntu declaration
       ansible.builtin.include_tasks: ../tasks/validate_environment.yml
+      loop:
+        - noble
+        - resolute
+      loop_control:
+        loop_var: nodejs_test_release
 
 - name: Validate NodeSource Node.js environment contract
   hosts: localhost
   connection: local
   gather_facts: false
+  vars_files:
+    - ../vars/main.yml
   vars:
     ansible_facts:
       distribution: Ubuntu
-      distribution_release: noble
+      distribution_release: "{{ nodejs_test_release }}"
       architecture: aarch64
-    nodejs_supported_ubuntu_releases:
-      - focal
-      - jammy
-      - noble
-    nodejs_debian_architecture_map:
-      aarch64: arm64
     current_nodejs_environment:
       name: system-node
       scope: system
@@ -55,3 +52,8 @@
   tasks:
     - name: Validate NodeSource declaration
       ansible.builtin.include_tasks: ../tasks/validate_environment.yml
+      loop:
+        - noble
+        - resolute
+      loop_control:
+        loop_var: nodejs_test_release

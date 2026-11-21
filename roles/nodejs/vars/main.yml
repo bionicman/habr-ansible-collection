@@ -3,6 +3,7 @@ nodejs_supported_ubuntu_releases:
   - focal
   - jammy
   - noble
+  - resolute
 
 nodejs_debian_architecture_map:
   x86_64: amd64
