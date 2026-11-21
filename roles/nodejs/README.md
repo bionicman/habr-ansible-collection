@@ -75,6 +75,8 @@ In this state the role installs and configures NVM but does not inspect, install
 select, or remove Node.js versions. It does not change the NVM `default` alias or
 manage npm packages.
 
+The system providers support Ubuntu focal, jammy, noble, and resolute.
+
 ### Ubuntu provider
 
 The Ubuntu provider installs `nodejs` from the host's configured Ubuntu APT
