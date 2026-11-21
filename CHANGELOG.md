@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-11-21
+
+### Added
+- `nodejs`: Support the Ubuntu and NodeSource system providers on Ubuntu 26.04.
+
 ## [3.5.0] - 2026-11-11
 
 ### Added
