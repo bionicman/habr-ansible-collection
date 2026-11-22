@@ -1,0 +1,4 @@
+---
+golang_repository_manage: true
+golang_packages:
+  - golang-go
