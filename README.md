@@ -37,6 +37,7 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `docker`: Installs Docker Engine from Docker's official APT repository and manages a baseline daemon configuration.
 - `garagehq`: Installs and configures [Garage](https://garagehq.deuxfleurs.fr/) S3-compatible storage.
 - `geoip_maxmind`: Installs `geoipupdate` and manages MaxMind GeoIP databases without consumer coupling.
+- `golang`: Installs Go packages and optionally manages the Longsleep Go Backports PPA.
 - `haproxy`: Installs HAProxy and configures modular `conf.d` directory structure.
 - `hostname`: Manages the persistent Ubuntu hostname and cloud-init preservation.
 - `locale`: Declarative management of generated system locales and default `LANG`.

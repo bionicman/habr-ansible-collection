@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-11-22
+
+### Added
+- `golang`: Install APT packages and optionally manage the Longsleep Go
+  Backports PPA on amd64 Ubuntu Focal, Jammy, Noble, and Resolute.
+
 ## [3.6.0] - 2026-11-21
 
 ### Added

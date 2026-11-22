@@ -1,0 +1,7 @@
+---
+_golang_repository_name: ppa-longsleep-golang-backports
+_golang_supported_releases:
+  - focal
+  - jammy
+  - noble
+  - resolute
