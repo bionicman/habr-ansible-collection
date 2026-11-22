@@ -1,0 +1,80 @@
+---
+- name: Validate Go role configuration
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.get('distribution') == 'Ubuntu'
+      - ansible_facts.get('distribution_release') in _golang_supported_releases
+      - ansible_facts.get('architecture') == 'x86_64'
+      - golang_repository_manage is boolean
+      - golang_packages is sequence
+      - golang_packages is not string
+      - golang_packages is not mapping
+      - golang_packages | select('string') | list | length == golang_packages | length
+    fail_msg: >-
+      golang requires gathered facts for amd64 Ubuntu Focal, Jammy, Noble, or
+      Resolute. Set golang_repository_manage to a boolean and golang_packages
+      to a list of package names.
+    quiet: true
+  tags:
+    - golang
+    - apt
+
+- name: Manage the Longsleep Go Backports repository
+  when: golang_repository_manage
+  vars:
+    _golang_repository_legacy: "{{ ansible_facts['distribution_release'] == 'focal' }}"
+  tags:
+    - golang
+    - apt
+  block:
+    - name: Install APT repository prerequisites
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - "{{ 'gnupg' if _golang_repository_legacy else 'python3-debian' }}"
+        state: present
+      become: true
+      register: _golang_repository_prerequisites
+
+    - name: Configure the Longsleep Go Backports APT repository
+      ansible.builtin.include_role:
+        name: habr.linuxhost.apt_repo
+        apply:
+          become: true
+          tags:
+            - golang
+            - apt
+      vars:
+        apt_repo_config:
+          name: "{{ _golang_repository_name }}"
+          url: https://ppa.launchpadcontent.net/longsleep/golang-backports/ubuntu
+          suite: "{{ ansible_facts['distribution_release'] }}"
+          components:
+            - main
+          arch: amd64
+          key_url: https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x876B22BA887CA91614B5323FC631127F87FA12D1
+          state: present
+      when: not ansible_check_mode or not _golang_repository_prerequisites.changed
+
+    - name: Apply the Go repository cache update
+      ansible.builtin.meta: flush_handlers
+
+    - name: Check for the Go repository source file
+      ansible.builtin.stat:
+        path: "/etc/apt/sources.list.d/{{ _golang_repository_name }}.{{ 'list' if _golang_repository_legacy else 'sources' }}"
+      register: _golang_repository_source
+      when:
+        - ansible_check_mode
+        - golang_packages | length > 0
+
+- name: Install Go packages
+  ansible.builtin.apt:
+    name: "{{ golang_packages }}"
+    state: present
+  become: true
+  when:
+    - golang_packages | length > 0
+    - not ansible_check_mode or not golang_repository_manage or _golang_repository_source.stat.exists
+  tags:
+    - golang
+    - apt
