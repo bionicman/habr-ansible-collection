@@ -1,0 +1,66 @@
+---
+- name: Validate dnsdist role inputs
+  ansible.builtin.assert:
+    that:
+      - dnsdist_package is string
+      - dnsdist_package is regex('dnsdist(=[0-9][0-9A-Za-z.+:~-]*)?', match_type='fullmatch')
+      - dnsdist_configuration is none or dnsdist_configuration is string
+      - dnsdist_service_manage is boolean
+    fail_msg: >-
+      Set dnsdist_package to dnsdist or dnsdist=<Debian version>,
+      dnsdist_configuration to null or a Lua string, and
+      dnsdist_service_manage to a boolean.
+    quiet: true
+
+- name: Install the dnsdist package
+  ansible.builtin.apt:
+    name: "{{ dnsdist_package }}"
+    state: present
+    install_recommends: false
+    policy_rc_d: 101
+  become: true
+  register: _dnsdist_package_result
+
+- name: Check whether the dnsdist package is already configured
+  ansible.builtin.command:
+    argv:
+      - dpkg-query
+      - --show
+      - "--showformat=${db:Status-Status}"
+      - dnsdist
+    expand_argument_vars: false
+  register: _dnsdist_installed
+  check_mode: false
+  changed_when: false
+  failed_when: _dnsdist_installed.rc not in [0, 1]
+  when:
+    - ansible_check_mode
+    - dnsdist_configuration is not none or dnsdist_service_manage
+
+- name: Deploy validated dnsdist Lua configuration
+  ansible.builtin.copy:
+    content: "{{ dnsdist_configuration }}"
+    dest: /etc/dnsdist/dnsdist.conf
+    owner: root
+    group: _dnsdist
+    mode: "0640"
+    validate: /usr/bin/dnsdist --check-config -C %s
+  become: true
+  diff: false
+  no_log: true
+  register: _dnsdist_config
+  when:
+    - dnsdist_configuration is not none
+    - not ansible_check_mode or _dnsdist_installed.stdout == 'installed'
+
+- name: Enable and run the dnsdist service
+  ansible.builtin.systemd_service:
+    name: dnsdist.service
+    enabled: true
+    state: >-
+      {{ 'restarted' if _dnsdist_package_result is changed
+      or _dnsdist_config is changed else 'started' }}
+  become: true
+  when:
+    - dnsdist_service_manage
+    - not ansible_check_mode or _dnsdist_installed.stdout == 'installed'
