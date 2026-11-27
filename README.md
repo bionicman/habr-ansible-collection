@@ -34,6 +34,7 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `apt_repo`: Helper role to manage APT repositories (supports legacy lists and deb822 sources).
 - `clickhouse`: Installs exact ClickHouse Server packages, manages native config fragments, and optionally manages local ClickHouse Keeper.
 - `dell_openmanage`: Configures Dell OpenManage iSM APT repository and installs Dell iSM packages.
+- `dnsdist`: Installs the dnsdist package, manages its systemd service, and optionally deploys validated Lua configuration.
 - `docker`: Installs Docker Engine from Docker's official APT repository and manages a baseline daemon configuration.
 - `garagehq`: Installs and configures [Garage](https://garagehq.deuxfleurs.fr/) S3-compatible storage.
 - `geoip_maxmind`: Installs `geoipupdate` and manages MaxMind GeoIP databases without consumer coupling.
