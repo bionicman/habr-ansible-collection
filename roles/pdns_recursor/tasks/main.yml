@@ -6,7 +6,7 @@
       - ansible_facts.get('distribution_release') in ['jammy', 'noble', 'resolute']
       - pdns_recursor_package is string
       - pdns_recursor_package is match('^pdns-recursor(=[^\s]+)?$')
-      - pdns_recursor_configuration is none or pdns_recursor_configuration is string
+      - pdns_recursor_configuration is none or pdns_recursor_configuration is mapping
       - pdns_recursor_service_manage is boolean
     quiet: true
 
@@ -19,28 +19,52 @@
     install_recommends: false
   register: _pdns_recursor_package_result
 
-- name: Configure the packaged PowerDNS Recursor
+- name: Read the active Recursor configuration layout
   become: true
-  when: not ansible_check_mode or not _pdns_recursor_package_result.changed
-  block:
-    - name: Write the native PowerDNS Recursor YAML configuration
-      ansible.builtin.copy:
-        content: "{{ pdns_recursor_configuration }}"
-        dest: /etc/powerdns/recursor.yml
-        owner: root
-        group: root
-        mode: "0644"
-        validate: >-
-          /bin/sh -ec 'tmp=$(mktemp -d); trap "rmdir -- \"$tmp\" 2>/dev/null || true" EXIT;
-          ln -s -- "$1" "$tmp/recursor.yml";
-          rc=0; /usr/sbin/pdns_recursor --config=check --config-dir="$tmp" || rc=$?;
-          unlink -- "$tmp/recursor.yml"; exit "$rc"' _ %s
-      when: pdns_recursor_configuration is not none
-      register: _pdns_recursor_configuration_result
+  ansible.builtin.command: /usr/sbin/pdns_recursor --config=diff
+  register: _pdns_recursor_effective_config
+  check_mode: false
+  changed_when: false
+  no_log: true
+  when:
+    - pdns_recursor_configuration is not none
+    - not ansible_check_mode or not _pdns_recursor_package_result.changed
 
-    - name: Enable and start PowerDNS Recursor
-      ansible.builtin.systemd_service:
-        name: pdns-recursor.service
-        enabled: true
-        state: "{{ 'restarted' if _pdns_recursor_package_result is changed or _pdns_recursor_configuration_result is changed else 'started' }}"
-      when: pdns_recursor_service_manage
+- name: Require the active Recursor configuration to load the drop-in directory
+  ansible.builtin.assert:
+    that:
+      - (_pdns_recursor_effective_config.stdout | from_yaml | default({}, true)).get('recursor', {}).get('include_dir') == '/etc/powerdns/recursor.d'
+    fail_msg: The active config must include /etc/powerdns/recursor.d before the role can manage its drop-in.
+    quiet: true
+  when: _pdns_recursor_effective_config is not skipped and pdns_recursor_configuration is not none
+
+- name: Render the PowerDNS Recursor drop-in
+  become: true
+  ansible.builtin.template:
+    src: 90-ansible.yml.j2
+    dest: /etc/powerdns/recursor.d/90-ansible.yml
+    owner: root
+    group: root
+    mode: "0644"
+  register: _pdns_recursor_configuration_result
+  when:
+    - pdns_recursor_configuration is not none
+    - not ansible_check_mode or not _pdns_recursor_package_result.changed
+
+- name: Validate the effective PowerDNS Recursor configuration
+  become: true
+  ansible.builtin.command: /usr/sbin/pdns_recursor --config=check
+  changed_when: false
+  when:
+    - not ansible_check_mode
+    - _pdns_recursor_package_result is changed or _pdns_recursor_configuration_result is changed
+
+- name: Enable and start PowerDNS Recursor
+  become: true
+  ansible.builtin.systemd_service:
+    name: pdns-recursor.service
+    enabled: true
+    state: "{{ 'restarted' if _pdns_recursor_package_result is changed or _pdns_recursor_configuration_result is changed else 'started' }}"
+  when:
+    - pdns_recursor_service_manage
+    - not ansible_check_mode or not _pdns_recursor_package_result.changed
