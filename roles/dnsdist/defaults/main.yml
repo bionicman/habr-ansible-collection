@@ -1,0 +1,4 @@
+---
+dnsdist_package: dnsdist
+dnsdist_configuration: null
+dnsdist_service_manage: true

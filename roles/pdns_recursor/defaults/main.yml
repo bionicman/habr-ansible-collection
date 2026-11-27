@@ -1,0 +1,4 @@
+---
+pdns_recursor_package: pdns-recursor
+pdns_recursor_configuration: null
+pdns_recursor_service_manage: true

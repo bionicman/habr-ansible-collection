@@ -34,6 +34,7 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `apt_repo`: Helper role to manage APT repositories (supports legacy lists and deb822 sources).
 - `clickhouse`: Installs exact ClickHouse Server packages, manages native config fragments, and optionally manages local ClickHouse Keeper.
 - `dell_openmanage`: Configures Dell OpenManage iSM APT repository and installs Dell iSM packages.
+- `dnsdist`: Installs the dnsdist package, manages its systemd service, and optionally deploys validated Lua configuration.
 - `docker`: Installs Docker Engine from Docker's official APT repository and manages a baseline daemon configuration.
 - `garagehq`: Installs and configures [Garage](https://garagehq.deuxfleurs.fr/) S3-compatible storage.
 - `geoip_maxmind`: Installs `geoipupdate` and manages MaxMind GeoIP databases without consumer coupling.
@@ -53,6 +54,7 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `otel_collector`: Installs and manages OpenTelemetry Collector Contrib from a verified official Debian package.
 - `packages`: Declarative management of APT packages and .deb URLs.
 - `php`: Installs and configures parallel PHP CLI and FPM versions from Ubuntu, the Ondrej PPA or Sury.
+- `pdns_recursor`: Installs PowerDNS Recursor and optionally manages its native YAML configuration.
 - `postgres`: Installs and configures a standalone PostgreSQL server from PGDG.
 - `postgres_assets`: Manages PostgreSQL application roles, databases, and extensions.
 - `pyenv`: Installs pinned per-user pyenv checkouts and exact CPython releases.

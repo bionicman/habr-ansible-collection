@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [3.8.0] - 2026-11-27
+
+### Added
+- `pdns_recursor`: Install PowerDNS Recursor and manage a native YAML drop-in.
+- `dnsdist`: Install dnsdist and validate its Lua configuration before deployment.
+
 ## [3.7.0] - 2026-11-22
 
 ### Added
