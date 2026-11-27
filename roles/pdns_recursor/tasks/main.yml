@@ -1,0 +1,46 @@
+---
+- name: Validate PowerDNS Recursor role inputs
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.get('distribution') == 'Ubuntu'
+      - ansible_facts.get('distribution_release') in ['jammy', 'noble', 'resolute']
+      - pdns_recursor_package is string
+      - pdns_recursor_package is match('^pdns-recursor(=[^\s]+)?$')
+      - pdns_recursor_configuration is none or pdns_recursor_configuration is string
+      - pdns_recursor_service_manage is boolean
+    quiet: true
+
+- name: Install PowerDNS Recursor
+  become: true
+  ansible.builtin.apt:
+    name: "{{ pdns_recursor_package }}"
+    state: present
+    policy_rc_d: 101
+    install_recommends: false
+  register: _pdns_recursor_package_result
+
+- name: Configure the packaged PowerDNS Recursor
+  become: true
+  when: not ansible_check_mode or not _pdns_recursor_package_result.changed
+  block:
+    - name: Write the native PowerDNS Recursor YAML configuration
+      ansible.builtin.copy:
+        content: "{{ pdns_recursor_configuration }}"
+        dest: /etc/powerdns/recursor.yml
+        owner: root
+        group: root
+        mode: "0644"
+        validate: >-
+          /bin/sh -ec 'tmp=$(mktemp -d); trap "rmdir -- \"$tmp\" 2>/dev/null || true" EXIT;
+          ln -s -- "$1" "$tmp/recursor.yml";
+          rc=0; /usr/sbin/pdns_recursor --config=check --config-dir="$tmp" || rc=$?;
+          unlink -- "$tmp/recursor.yml"; exit "$rc"' _ %s
+      when: pdns_recursor_configuration is not none
+      register: _pdns_recursor_configuration_result
+
+    - name: Enable and start PowerDNS Recursor
+      ansible.builtin.systemd_service:
+        name: pdns-recursor.service
+        enabled: true
+        state: "{{ 'restarted' if _pdns_recursor_package_result is changed or _pdns_recursor_configuration_result is changed else 'started' }}"
+      when: pdns_recursor_service_manage
