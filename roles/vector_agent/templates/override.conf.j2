@@ -1,0 +1,10 @@
+[Service]
+ExecStartPre=
+ExecStartPre=/usr/bin/vector validate --no-environment {{ vector_agent_config_path }}
+
+ExecStart=
+ExecStart=/usr/bin/vector --config {{ vector_agent_config_path }}
+
+ExecReload=
+ExecReload=/usr/bin/vector validate --no-environment {{ vector_agent_config_path }}
+ExecReload=/bin/kill -HUP $MAINPID

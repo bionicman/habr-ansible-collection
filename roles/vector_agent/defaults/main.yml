@@ -1,0 +1,27 @@
+---
+vector_agent_version: "0.42.0"
+vector_agent_package_version: "0.42.0-1"
+vector_agent_package_architecture: amd64
+vector_agent_package_filename: "vector_{{ vector_agent_package_version }}_{{ vector_agent_package_architecture }}.deb"
+vector_agent_package_url: "https://apt.vector.dev/pool/v/ve/{{ vector_agent_package_filename }}"
+vector_agent_package_checksum: "sha256:a355dc29b7a65d0c46d7f69e8e06e54aa8089d019e780e9288e84e9e8fe70c89"
+vector_agent_package_cache_dir: /var/cache/vector-agent
+
+vector_agent_config_path: /etc/vector/vector.toml
+vector_agent_config_template: vector.toml.j2
+vector_agent_data_dir: /var/lib/vector
+vector_agent_additional_groups:
+  - adm
+
+vector_agent_log_paths: []
+vector_agent_source_name: file_in
+vector_agent_transform_name: remap
+vector_agent_sink_name: kafka_out
+vector_agent_transform_source: ""
+vector_agent_read_from: end
+vector_agent_glob_minimum_cooldown_ms: 200
+vector_agent_kafka_bootstrap_servers: []
+vector_agent_kafka_topic: ""
+vector_agent_kafka_compression: lz4
+vector_agent_batch_timeout_secs: 1
+vector_agent_batch_max_events: 1000

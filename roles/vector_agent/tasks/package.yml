@@ -1,0 +1,47 @@
+---
+- name: Create Vector package cache directory
+  ansible.builtin.file:
+    path: "{{ vector_agent_package_cache_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: _vector_agent_installed_version != vector_agent_package_version
+
+- name: Download verified Vector package
+  ansible.builtin.get_url:
+    url: "{{ vector_agent_package_url }}"
+    dest: "{{ vector_agent_package_cache_dir }}/{{ vector_agent_package_filename }}"
+    checksum: "{{ vector_agent_package_checksum }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when:
+    - not ansible_check_mode
+    - _vector_agent_installed_version != vector_agent_package_version
+
+- name: Inspect cached Vector package
+  ansible.builtin.stat:
+    path: "{{ vector_agent_package_cache_dir }}/{{ vector_agent_package_filename }}"
+  register: vector_agent_cached_package
+  check_mode: false
+  when: _vector_agent_installed_version != vector_agent_package_version
+
+- name: Report pending Vector package installation in check mode
+  ansible.builtin.debug:
+    msg: "Vector {{ vector_agent_package_version }} will be downloaded, verified, and installed."
+  changed_when: true
+  when:
+    - ansible_check_mode
+    - _vector_agent_installed_version != vector_agent_package_version
+    - not (vector_agent_cached_package.stat.exists | default(false))
+
+- name: Install Vector package without starting default service
+  ansible.builtin.apt:
+    deb: "{{ vector_agent_package_cache_dir }}/{{ vector_agent_package_filename }}"
+    state: present
+    policy_rc_d: 101
+  notify: Restart Vector Agent
+  when:
+    - _vector_agent_installed_version != vector_agent_package_version
+    - vector_agent_cached_package.stat.exists | default(false)
