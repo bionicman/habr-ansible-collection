@@ -1,0 +1,40 @@
+---
+- name: Verify generic Vector pipeline rendering
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../defaults/main.yml
+  tasks:
+    - name: Render Vector TOML
+      ansible.builtin.template:
+        src: "{{ playbook_dir | dirname }}/templates/vector.toml.j2"
+        dest: /tmp/vector-agent-test.toml
+        mode: "0600"
+      vars:
+        vector_agent_log_paths:
+          - /var/log/example/access.json
+        vector_agent_transform_source: |
+          . = parse_json!(.message)
+          .host = get_hostname!()
+          .message = encode_json(.)
+        vector_agent_kafka_bootstrap_servers:
+          - broker.example.invalid:9092
+        vector_agent_kafka_topic: example-events
+
+    - name: Parse rendered Vector TOML
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import tomllib
+            with open('/tmp/vector-agent-test.toml', 'rb') as stream:
+                config = tomllib.load(stream)
+            assert config['sources']['file_in']['include'] == ['/var/log/example/access.json']
+            assert config['sources']['file_in']['read_from'] == 'end'
+            assert config['transforms']['remap']['inputs'] == ['file_in']
+            assert config['sinks']['kafka_out']['bootstrap_servers'] == 'broker.example.invalid:9092'
+            assert config['sinks']['kafka_out']['topic'] == 'example-events'
+            assert config['sinks']['kafka_out']['encoding']['codec'] == 'text'
+      changed_when: false

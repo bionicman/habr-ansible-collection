@@ -1,0 +1,28 @@
+data_dir = {{ vector_agent_data_dir | to_json }}
+
+[sources.{{ vector_agent_source_name }}]
+type = "file"
+include = {{ vector_agent_log_paths | to_json }}
+read_from = {{ vector_agent_read_from | to_json }}
+glob_minimum_cooldown_ms = {{ vector_agent_glob_minimum_cooldown_ms }}
+
+[transforms.{{ vector_agent_transform_name }}]
+type = "remap"
+inputs = [{{ vector_agent_source_name | to_json }}]
+source = '''
+{{ vector_agent_transform_source | trim }}
+'''
+
+[sinks.{{ vector_agent_sink_name }}]
+type = "kafka"
+inputs = [{{ vector_agent_transform_name | to_json }}]
+bootstrap_servers = {{ vector_agent_kafka_bootstrap_servers | join(',') | to_json }}
+topic = {{ vector_agent_kafka_topic | to_json }}
+compression = {{ vector_agent_kafka_compression | to_json }}
+
+[sinks.{{ vector_agent_sink_name }}.encoding]
+codec = "text"
+
+[sinks.{{ vector_agent_sink_name }}.batch]
+timeout_secs = {{ vector_agent_batch_timeout_secs }}
+max_events = {{ vector_agent_batch_max_events }}

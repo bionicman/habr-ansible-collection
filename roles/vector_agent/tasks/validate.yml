@@ -1,0 +1,62 @@
+---
+- name: Validate Vector Agent public contract
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == 'Ubuntu'
+      - ansible_facts.distribution_release == 'noble'
+      - ansible_facts.architecture in ['x86_64', 'amd64']
+      - vector_agent_version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
+      - vector_agent_package_version is match('^' ~ (vector_agent_version | regex_escape) ~ '-[0-9]+$')
+      - vector_agent_package_architecture == 'amd64'
+      - vector_agent_package_url is match('^https://')
+      - vector_agent_package_checksum is match('^sha256:[0-9a-f]{64}$')
+      - vector_agent_config_path is match('^/[A-Za-z0-9_./-]+\.toml$')
+      - vector_agent_config_template is string
+      - vector_agent_config_template | length > 0
+      - vector_agent_data_dir is match('^/[A-Za-z0-9_./-]+$')
+      - vector_agent_additional_groups is sequence
+      - vector_agent_additional_groups is not string
+      - vector_agent_log_paths is sequence
+      - vector_agent_log_paths is not string
+      - vector_agent_log_paths | length > 0
+      - vector_agent_transform_source is string
+      - vector_agent_transform_source | length > 0
+      - vector_agent_kafka_bootstrap_servers is sequence
+      - vector_agent_kafka_bootstrap_servers is not string
+      - vector_agent_kafka_bootstrap_servers | length > 0
+      - vector_agent_kafka_topic is string
+      - vector_agent_kafka_topic | length > 0
+      - vector_agent_kafka_compression in ['none', 'gzip', 'snappy', 'lz4', 'zstd']
+      - vector_agent_read_from in ['beginning', 'end']
+      - vector_agent_glob_minimum_cooldown_ms | int > 0
+      - vector_agent_batch_timeout_secs | int > 0
+      - vector_agent_batch_max_events | int > 0
+    fail_msg: >-
+      Vector Agent requires Ubuntu 24.04 amd64, a pinned HTTPS DEB and SHA-256,
+      non-empty log paths, VRL source, Kafka brokers and topic, and valid paths
+      and file/batch settings.
+
+- name: Validate Vector component names
+  ansible.builtin.assert:
+    that:
+      - item is match('^[A-Za-z][A-Za-z0-9_]*$')
+    fail_msg: Vector component names must contain only letters, digits and underscores.
+  loop:
+    - "{{ vector_agent_source_name }}"
+    - "{{ vector_agent_transform_name }}"
+    - "{{ vector_agent_sink_name }}"
+
+- name: Validate Vector input paths and Kafka endpoints
+  ansible.builtin.assert:
+    that:
+      - item is string
+      - item | length > 0
+    fail_msg: Vector input paths and Kafka endpoints must be non-empty strings.
+  loop: "{{ vector_agent_log_paths + vector_agent_kafka_bootstrap_servers }}"
+
+- name: Validate Vector input path format
+  ansible.builtin.assert:
+    that:
+      - item is match('^/')
+    fail_msg: Vector input paths must be absolute.
+  loop: "{{ vector_agent_log_paths }}"

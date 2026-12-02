@@ -1,0 +1,11 @@
+---
+- name: Reload Vector Agent systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: not ansible_check_mode
+
+- name: Restart Vector Agent
+  ansible.builtin.systemd_service:
+    name: vector.service
+    state: restarted
+  when: not ansible_check_mode

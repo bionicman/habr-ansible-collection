@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  role_name: vector_agent
+  author: Habr Team <servers@habr.team>
+  description: Install and manage a pinned Vector file-to-Kafka agent
+  company: Habr
+  license: MIT
+  min_ansible_version: "2.16.0"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+dependencies: []

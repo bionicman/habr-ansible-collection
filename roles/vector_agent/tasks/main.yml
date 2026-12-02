@@ -1,0 +1,242 @@
+---
+- name: Validate Vector Agent inputs
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Inspect installed Vector package
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Record installed Vector package version
+  ansible.builtin.set_fact:
+    _vector_agent_installed_version: >-
+      {{ ansible_facts.packages.get('vector', []) | map(attribute='version') | first | default('') }}
+
+- name: Compare installed Vector version with requested version
+  ansible.builtin.command:
+    argv:
+      - dpkg
+      - --compare-versions
+      - "{{ _vector_agent_installed_version }}"
+      - gt
+      - "{{ vector_agent_package_version }}"
+  register: _vector_agent_newer_package
+  changed_when: false
+  failed_when: _vector_agent_newer_package.rc not in [0, 1]
+  check_mode: false
+  when:
+    - _vector_agent_installed_version | length > 0
+    - _vector_agent_installed_version != vector_agent_package_version
+
+- name: Refuse implicit Vector package downgrade
+  ansible.builtin.assert:
+    that:
+      - _vector_agent_newer_package.rc != 0
+    fail_msg: >-
+      Installed Vector {{ _vector_agent_installed_version }} is newer than
+      requested {{ vector_agent_package_version }}. Refusing an implicit downgrade.
+  when:
+    - _vector_agent_installed_version | length > 0
+    - _vector_agent_installed_version != vector_agent_package_version
+
+- name: Install pinned Vector package
+  ansible.builtin.import_tasks: package.yml
+
+- name: Inspect Vector package version after installation
+  ansible.builtin.package_facts:
+    manager: apt
+  when: not ansible_check_mode
+
+- name: Require requested Vector package version
+  ansible.builtin.assert:
+    that:
+      - vector_agent_package_version in (ansible_facts.packages.get('vector', []) | map(attribute='version') | list)
+    fail_msg: >-
+      Vector {{ vector_agent_package_version }} was requested, but that exact
+      package version is not installed. Configuration and service changes stopped.
+  when: not ansible_check_mode
+
+- name: Inspect Vector user in check mode
+  ansible.builtin.command:
+    argv:
+      - id
+      - -u
+      - vector
+  register: vector_agent_user_check
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: ansible_check_mode
+
+- name: Inspect Vector group in check mode
+  ansible.builtin.command:
+    argv:
+      - getent
+      - group
+      - vector
+  register: vector_agent_group_check
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: ansible_check_mode
+
+- name: Create Vector group
+  ansible.builtin.group:
+    name: vector
+    system: true
+  when: not ansible_check_mode or 'vector' in ansible_facts.packages
+
+- name: Manage Vector user and supplementary groups
+  ansible.builtin.user:
+    name: vector
+    group: vector
+    groups: "{{ vector_agent_additional_groups }}"
+    append: true
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+  notify: Restart Vector Agent
+  when: not ansible_check_mode or vector_agent_group_check.rc == 0
+
+- name: Create Vector data directory
+  ansible.builtin.file:
+    path: "{{ vector_agent_data_dir }}"
+    state: directory
+    owner: vector
+    group: vector
+    mode: "0750"
+  when: >-
+    not ansible_check_mode or
+    (vector_agent_user_check.rc == 0 and vector_agent_group_check.rc == 0)
+
+- name: Create Vector configuration directory
+  ansible.builtin.file:
+    path: "{{ vector_agent_config_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Inspect Vector binary and configuration directory
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /usr/bin/vector
+    - "{{ vector_agent_config_path | dirname }}"
+  register: vector_agent_prerequisites
+
+- name: Require installed Vector binary and configuration directory
+  ansible.builtin.assert:
+    that:
+      - vector_agent_prerequisites.results[0].stat.exists
+      - vector_agent_prerequisites.results[0].stat.executable | default(false)
+      - vector_agent_prerequisites.results[1].stat.isdir | default(false)
+    fail_msg: >-
+      The Vector package did not provide /usr/bin/vector, or the managed
+      configuration directory is missing.
+  when: not ansible_check_mode
+
+- name: Check Vector input file access before replacing configuration
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - vector
+      - --
+      - test
+      - -r
+      - "{{ item }}"
+  loop: "{{ vector_agent_log_paths }}"
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Render Vector configuration
+  ansible.builtin.template:
+    src: "{{ vector_agent_config_template }}"
+    dest: "{{ vector_agent_config_path }}"
+    owner: root
+    group: vector
+    mode: "0640"
+    validate: /usr/bin/vector validate --skip-healthchecks --config-toml %s
+  notify: Restart Vector Agent
+  when:
+    - vector_agent_prerequisites.results[0].stat.exists
+    - vector_agent_prerequisites.results[1].stat.exists
+    - not ansible_check_mode or _vector_agent_installed_version == vector_agent_package_version
+    - >-
+      not ansible_check_mode or
+      (vector_agent_user_check.rc == 0 and vector_agent_group_check.rc == 0)
+
+- name: Show proposed Vector configuration when check mode cannot validate it
+  ansible.builtin.debug:
+    msg: "{{ lookup('ansible.builtin.template', vector_agent_config_template) }}"
+  when:
+    - ansible_check_mode
+    - >-
+      not vector_agent_prerequisites.results[0].stat.exists or
+      not vector_agent_prerequisites.results[1].stat.exists or
+      _vector_agent_installed_version != vector_agent_package_version or
+      vector_agent_user_check.rc != 0 or
+      vector_agent_group_check.rc != 0
+
+- name: Create Vector systemd override directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/vector.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: not ansible_check_mode or _vector_agent_installed_version == vector_agent_package_version
+
+- name: Inspect Vector systemd override directory
+  ansible.builtin.stat:
+    path: /etc/systemd/system/vector.service.d
+  register: vector_agent_override_directory
+
+- name: Manage Vector service override
+  ansible.builtin.template:
+    src: override.conf.j2
+    dest: /etc/systemd/system/vector.service.d/override.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload Vector Agent systemd
+    - Restart Vector Agent
+  when:
+    - vector_agent_override_directory.stat.isdir | default(false)
+    - not ansible_check_mode or _vector_agent_installed_version == vector_agent_package_version
+
+- name: Report pending Vector systemd override in check mode
+  ansible.builtin.debug:
+    msg: >-
+      The systemd override directory does not exist yet; override.conf will be
+      created and validated during a normal run.
+  when:
+    - ansible_check_mode
+    - _vector_agent_installed_version == vector_agent_package_version
+    - not (vector_agent_override_directory.stat.isdir | default(false))
+
+- name: Inspect managed Vector configuration and override
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ vector_agent_config_path }}"
+    - /etc/systemd/system/vector.service.d/override.conf
+  register: vector_agent_service_files
+  when: ansible_check_mode
+
+- name: Apply Vector service handlers before enabling service
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start Vector Agent
+  ansible.builtin.systemd_service:
+    name: vector.service
+    enabled: true
+    state: started
+  when: >-
+    not ansible_check_mode or
+    (_vector_agent_installed_version == vector_agent_package_version and
+     vector_agent_user_check.rc == 0 and
+     vector_agent_group_check.rc == 0 and
+     vector_agent_service_files.results[0].stat.exists and
+     vector_agent_service_files.results[1].stat.exists)
