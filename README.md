@@ -43,6 +43,7 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `hostname`: Manages the persistent Ubuntu hostname and cloud-init preservation.
 - `locale`: Declarative management of generated system locales and default `LANG`.
 - `manticore`: Installs Manticore Search from APT and manages its service, optional validated configuration, and dictionary files.
+- `manticore_exporter`: Installs and runs a checksum-verified Manticore Search Prometheus exporter.
 - `mariadb`: Installs and configures MariaDB Community Server from its upstream repository.
 - `mariadb_assets`: Manages MariaDB databases and application accounts.
 - `memcached`: Manages isolated named Memcached instances with a systemd
