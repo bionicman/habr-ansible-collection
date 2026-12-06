@@ -1,0 +1,64 @@
+---
+- name: Validate Manticore exporter inputs
+  ansible.builtin.assert:
+    that:
+      - manticore_exporter_url is match('^https://[^\s]+\Z')
+      - manticore_exporter_sha256 is match('^[a-f0-9]{64}\Z')
+      - manticore_exporter_listen_address is match('^[a-zA-Z0-9.\[\]:_-]+:[0-9]{1,5}\Z')
+    quiet: true
+
+- name: Create the Manticore exporter group
+  ansible.builtin.group:
+    name: manticore_exporter
+    system: true
+  become: true
+
+- name: Create the Manticore exporter user
+  ansible.builtin.user:
+    name: manticore_exporter
+    group: manticore_exporter
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+  become: true
+
+- name: Install the verified Manticore exporter binary
+  ansible.builtin.get_url:
+    url: "{{ manticore_exporter_url }}"
+    checksum: "sha256:{{ manticore_exporter_sha256 }}"
+    dest: /usr/local/bin/manticore-exporter
+    owner: root
+    group: root
+    mode: '0755'
+  become: true
+  register: _manticore_exporter_binary
+
+- name: Manage the Manticore exporter unit
+  ansible.builtin.include_role:
+    name: habr.linuxhost.systemd_unit
+    apply:
+      tags: [manticore_exporter]
+  vars:
+    systemd_unit_config:
+      name: manticore-exporter.service
+      scope: system
+      state: present
+      enabled: true
+      service_state: "{{ 'restarted' if _manticore_exporter_binary is changed else 'started' }}"
+      restart_on_change: true
+      source:
+        model:
+          Unit:
+            Description: Manticore Search Prometheus Exporter
+            After: [network.target, manticore.service]
+          Service:
+            User: manticore_exporter
+            Group: manticore_exporter
+            ExecStart:
+              - >-
+                /usr/local/bin/manticore-exporter
+                --manticore.address=127.0.0.1 --manticore.port=9306
+                --web.listen-address={{ manticore_exporter_listen_address }}
+            Restart: on-failure
+          Install:
+            WantedBy: [multi-user.target]

@@ -1,0 +1,4 @@
+---
+manticore_exporter_url: ''
+manticore_exporter_sha256: ''
+manticore_exporter_listen_address: '127.0.0.1:9247'
