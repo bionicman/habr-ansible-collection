@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [3.9.0] - 2026-12-06
+
+### Added
+- `manticore`: Install the upstream Manticore Search bundle and optionally manage validated configuration and dictionary files.
+- `manticore_exporter`: Install and run the standalone Prometheus exporter from a checksum-verified executable.
+
 ## [3.8.0] - 2026-11-27
 
 ### Added
