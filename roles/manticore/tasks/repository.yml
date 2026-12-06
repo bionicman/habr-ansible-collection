@@ -1,0 +1,39 @@
+---
+- name: Validate official Manticore repository platform
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.get('distribution') == 'Ubuntu'
+      - ansible_facts.get('distribution_release') in ['jammy', 'noble', 'resolute']
+      - ansible_facts.get('architecture') in ['x86_64', 'aarch64']
+    fail_msg: The role-managed Manticore repository requires Ubuntu Jammy, Noble, or Resolute on amd64 or arm64.
+    quiet: true
+
+- name: Install Manticore repository prerequisites
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - python3-debian
+    state: present
+  become: true
+  register: _manticore_repository_prerequisites
+
+- name: Configure the signed Manticore repository
+  ansible.builtin.include_role:
+    name: habr.linuxhost.apt_repo
+    apply:
+      become: true
+  vars:
+    apt_repo_config:
+      name: manticoresearch
+      url: https://repo.manticoresearch.com/repository/manticoresearch_jammy
+      suite: jammy
+      components: [main]
+      arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts['architecture']] }}"
+      key_url: https://repo.manticoresearch.com/GPG-KEY-SHA256-manticore
+  when: not ansible_check_mode or not _manticore_repository_prerequisites.changed
+
+- name: Check for the Manticore APT source in check mode
+  ansible.builtin.stat:
+    path: /etc/apt/sources.list.d/manticoresearch.sources
+  register: _manticore_repository_source
+  when: ansible_check_mode

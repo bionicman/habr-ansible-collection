@@ -1,0 +1,113 @@
+---
+- name: Validate Manticore role inputs
+  ansible.builtin.assert:
+    that:
+      - manticore_repository_manage is boolean
+      - manticore_package_state in ['latest', 'present']
+      - manticore_configuration is none or (manticore_configuration is string and manticore_configuration | trim | length > 0)
+      - manticore_dictionary_files is mapping
+    quiet: true
+
+- name: Validate Manticore dictionary file names and sources
+  ansible.builtin.assert:
+    that:
+      - item.key is string and item.key is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*\Z')
+      - item.value is string and item.value | trim | length > 0
+    quiet: true
+  loop: "{{ manticore_dictionary_files | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Configure the official Manticore APT source
+  ansible.builtin.import_tasks: repository.yml
+  when: manticore_repository_manage
+
+- name: Install or update Manticore Search
+  ansible.builtin.apt:
+    name: manticore
+    state: "{{ manticore_package_state }}"
+    update_cache: "{{ not ansible_check_mode }}"
+    install_recommends: false
+    fail_on_autoremove: true
+    policy_rc_d: 101
+  become: true
+  register: _manticore_package
+  when: not ansible_check_mode or not manticore_repository_manage or _manticore_repository_source.stat.exists
+
+- name: Check whether Manticore is already installed
+  ansible.builtin.command:
+    argv:
+      - dpkg-query
+      - --show
+      - "--showformat=${db:Status-Status}"
+      - manticore
+    expand_argument_vars: false
+  check_mode: false
+  changed_when: false
+  failed_when: _manticore_installed.rc not in [0, 1]
+  register: _manticore_installed
+  when: ansible_check_mode
+
+- name: Configure and run Manticore Search
+  when: not ansible_check_mode or _manticore_installed.stdout == 'installed'
+  become: true
+  block:
+    - name: Check Manticore dictionary directory in check mode
+      ansible.builtin.stat:
+        path: /var/lib/manticore/data
+      register: _manticore_dictionary_path
+      when:
+        - ansible_check_mode
+        - manticore_dictionary_files | length > 0
+
+    - name: Create the Manticore dictionary directory
+      ansible.builtin.file:
+        path: /var/lib/manticore/data
+        state: directory
+        owner: manticore
+        group: manticore
+        mode: '0755'
+      when: manticore_dictionary_files | length > 0
+
+    - name: Install Manticore dictionary files
+      ansible.builtin.copy:
+        src: "{{ item.value }}"
+        dest: "/var/lib/manticore/data/{{ item.key }}"
+        owner: manticore
+        group: manticore
+        mode: '0644'
+      loop: "{{ manticore_dictionary_files | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      when: not ansible_check_mode or _manticore_dictionary_path.stat.isdir | default(false)
+
+    - name: Deploy validated Manticore configuration
+      ansible.builtin.copy:
+        content: "{{ manticore_configuration }}"
+        dest: /etc/manticoresearch/manticore.conf
+        owner: root
+        group: manticore
+        mode: '0640'
+        validate: /usr/bin/searchd --check --config %s
+      diff: false
+      register: _manticore_config
+      when: manticore_configuration is not none
+
+    - name: Validate the existing configuration after a package change
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/searchd
+          - --check
+          - --config
+          - /etc/manticoresearch/manticore.conf
+      changed_when: false
+      when:
+        - not ansible_check_mode
+        - _manticore_package is changed
+        - _manticore_config is not changed
+
+    - name: Enable and run the Manticore service
+      ansible.builtin.systemd_service:
+        name: manticore.service
+        enabled: true
+        state: "{{ 'restarted' if _manticore_package is changed or _manticore_config is changed else 'started' }}"

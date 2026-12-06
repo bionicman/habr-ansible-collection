@@ -1,0 +1,5 @@
+---
+manticore_repository_manage: true
+manticore_package_state: latest
+manticore_configuration: null
+manticore_dictionary_files: {}
