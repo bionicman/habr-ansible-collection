@@ -64,6 +64,7 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `qdrant`: Installs a pinned Qdrant Debian package and manages a systemd service with optional distributed startup.
 - `redis`: Installs Redis Server and optional Sentinel without replacing package defaults.
 - `signoz`: Installs pinned SigNoz Community Core and Collector archives as ordered native systemd services.
+- `squid`: Installs Squid and optionally manages a validated native configuration drop-in.
 - `ssh_authorized_keys`: Manages SSH public keys through catalogs, groups and per-user contracts.
 - `systemd_logind`: Manages `systemd-logind` configuration and user lingering.
 - `systemd_unit`: Declarative lifecycle management for one system or user unit.

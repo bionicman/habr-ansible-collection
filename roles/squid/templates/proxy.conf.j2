@@ -1,0 +1,33 @@
+# {{ ansible_managed }}
+auth_param basic program /usr/lib/squid/basic_ncsa_auth /etc/squid/ansible.htpasswd
+auth_param basic realm Squid proxy
+auth_param basic casesensitive on
+auth_param basic credentialsttl 1 minute
+
+acl ansible_proxy_authenticated proxy_auth REQUIRED
+acl ansible_proxy_protected_dst dst 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 ::/128 ::1/128 fc00::/7 fe80::/10
+{% for cidr in squid_proxy.denied_destination_cidrs | default([]) %}
+acl ansible_proxy_protected_dst dst {{ cidr }}
+{% endfor %}
+{% for listener in squid_proxy.listeners %}
+
+{% set acl_name = 'ansible_proxy_' ~ (listener.listen | hash('sha1')) %}
+{% if listener.transport == 'https' %}
+https_port {{ listener.listen }} name={{ acl_name }} tls-cert={{ listener.tls_certificate }} tls-key={{ listener.tls_private_key }}
+{% elif listener.listen != '3128' %}
+http_port {{ listener.listen }} name={{ acl_name }}
+{% endif %}
+acl {{ acl_name }} myportname {{ '3128' if listener.listen == '3128' else acl_name }}
+{% for cidr in listener.allowed_client_cidrs | default([]) %}
+acl {{ acl_name }}_src src {{ cidr }}
+{% endfor %}
+{% if listener.allowed_client_cidrs | default([]) | length > 0 %}
+http_access deny {{ acl_name }} !{{ acl_name }}_src
+{% endif %}
+http_access deny {{ acl_name }} !ansible_proxy_authenticated
+http_access deny {{ acl_name }} ansible_proxy_protected_dst
+http_access allow {{ acl_name }}
+{% endfor %}
+
+http_access deny all
+cache deny all

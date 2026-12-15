@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [3.10.0] - 2026-12-15
+
+### Added
+- `squid`: Manage native forward-proxy listeners, access rules, and prehashed proxy credentials on Ubuntu.
+
 ## [3.9.0] - 2026-12-06
 
 ### Added
