@@ -1,0 +1,137 @@
+---
+- name: Validate Squid role inputs
+  ansible.builtin.assert:
+    that:
+      - squid_configuration is none or squid_configuration is string
+      - squid_service_manage is boolean
+      - squid_proxy is none or (squid_proxy is mapping and squid_configuration is none and squid_auth_passwd is not none)
+      - squid_auth_passwd is none or (squid_auth_passwd is sequence and squid_auth_passwd is not string and squid_auth_passwd is not mapping)
+    fail_msg: Choose a raw drop-in or a structured proxy, and define squid_auth_passwd for a structured proxy.
+    quiet: true
+
+- name: Validate structured Squid proxy settings
+  ansible.builtin.assert:
+    that:
+      - squid_proxy.keys() | difference(['listeners', 'denied_destination_cidrs']) | length == 0
+      - squid_proxy.listeners is defined and squid_proxy.listeners is sequence
+      - squid_proxy.listeners is not string and squid_proxy.listeners is not mapping and squid_proxy.listeners | length > 0
+      - _squid_destination_cidrs is sequence and _squid_destination_cidrs is not string and _squid_destination_cidrs is not mapping
+      - _squid_destination_cidrs | reject('match', _squid_cidr_pattern) | list | length == 0
+      - _squid_addresses | unique | length == squid_proxy.listeners | length
+    quiet: true
+  vars:
+    _squid_destination_cidrs: "{{ squid_proxy.denied_destination_cidrs | default([]) }}"
+    _squid_addresses: "{{ squid_proxy.listeners | map(attribute='listen', default='') | list }}"
+  when: squid_proxy is not none
+
+- name: Validate Squid listeners
+  ansible.builtin.assert:
+    that:
+      - item is mapping and item.keys() | difference(_squid_listener_keys) | length == 0
+      - item.transport is defined and item.transport in ['http', 'https']
+      - item.listen is string and item.listen is match(_squid_config_token)
+      - _squid_port | int in range(1, 65536)
+      - _squid_port | int != 3128 or (item.listen == '3128' and item.transport == 'http')
+      - item.transport != 'https' or (item.tls_certificate is string and item.tls_certificate is match(_squid_path_pattern))
+      - item.transport != 'https' or (item.tls_private_key is string and item.tls_private_key is match(_squid_path_pattern))
+      - item.transport != 'http' or (item.tls_certificate is undefined and item.tls_private_key is undefined)
+      - _squid_client_cidrs is sequence and _squid_client_cidrs is not string and _squid_client_cidrs is not mapping
+      - _squid_client_cidrs | reject('match', _squid_cidr_pattern) | list | length == 0
+    quiet: true
+  vars:
+    _squid_listener_keys: ['listen', 'transport', 'tls_certificate', 'tls_private_key', 'allowed_client_cidrs']
+    _squid_port: "{{ item.listen.split(':') | last }}"
+    _squid_client_cidrs: "{{ item.allowed_client_cidrs | default([]) }}"
+  loop: "{{ squid_proxy.listeners if squid_proxy is not none else [] }}"
+
+- name: Validate Squid htpasswd entries
+  ansible.builtin.assert:
+    that:
+      - item is mapping and item.keys() | difference(['user', 'hash']) | length == 0
+      - item.user is string and item.user is match('^[a-zA-Z0-9_.@-]+\Z')
+      - item.hash is string and item.hash is match(_squid_htpasswd_hash_pattern)
+    quiet: true
+  vars:
+    _squid_htpasswd_hash_pattern: >-
+      (?x)^\$(?:
+      2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}
+      |apr1\$[./A-Za-z0-9]{1,8}\$[./A-Za-z0-9]{22}
+      |5\$(?:rounds=[0-9]+\$)?[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{43}
+      |6\$(?:rounds=[0-9]+\$)?[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{86}
+      )\Z
+  loop: "{{ squid_auth_passwd | default([], true) }}"
+  no_log: true
+
+- name: Require unique Squid usernames
+  ansible.builtin.assert:
+    that:
+      - _squid_users | unique(case_sensitive=true) | length == _squid_users | length
+    fail_msg: Squid htpasswd usernames must be unique.
+    quiet: true
+  vars:
+    _squid_users: "{{ squid_auth_passwd | map(attribute='user') | list }}"
+  when: squid_auth_passwd is not none
+
+- name: Install Squid
+  ansible.builtin.apt:
+    name: squid
+    state: present
+    install_recommends: false
+    policy_rc_d: 101
+  become: true
+  register: _squid_package
+
+- name: Deploy the structured Squid drop-in
+  ansible.builtin.template:
+    src: proxy.conf.j2
+    dest: /etc/squid/conf.d/90-ansible.conf
+    owner: root
+    group: proxy
+    mode: "0640"
+  become: true
+  diff: false
+  no_log: true
+  notify: Apply Squid configuration
+  when:
+    - squid_proxy is not none
+    - not ansible_check_mode or _squid_package is not changed
+
+- name: Deploy the raw Squid drop-in
+  ansible.builtin.copy:
+    content: "{{ squid_configuration }}"
+    dest: /etc/squid/conf.d/90-ansible.conf
+    owner: root
+    group: proxy
+    mode: "0640"
+  become: true
+  diff: false
+  no_log: true
+  notify: Apply Squid configuration
+  when:
+    - squid_configuration is not none
+    - not ansible_check_mode or _squid_package is not changed
+
+- name: Deploy Squid htpasswd
+  ansible.builtin.template:
+    src: htpasswd.j2
+    dest: /etc/squid/ansible.htpasswd
+    owner: root
+    group: proxy
+    mode: "0640"
+  become: true
+  diff: false
+  no_log: true
+  notify: Apply Squid configuration
+  when:
+    - squid_auth_passwd is not none
+    - not ansible_check_mode or _squid_package is not changed
+
+- name: Enable and run Squid
+  ansible.builtin.systemd_service:
+    name: squid.service
+    enabled: true
+    state: started
+  become: true
+  when:
+    - squid_service_manage
+    - not ansible_check_mode or _squid_package is not changed
