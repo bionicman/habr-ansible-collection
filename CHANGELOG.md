@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [3.11.0] - 2026-12-16
+
+### Added
+- `apt_repo`: Manage multiple Deb822 stanzas in one APT source file.
+- `ubuntu_apt_sources`: Manage Ubuntu 24.04 and 26.04 archive and security mirrors with checks for overlapping sources.
+
 ## [3.10.0] - 2026-12-15
 
 ### Added
