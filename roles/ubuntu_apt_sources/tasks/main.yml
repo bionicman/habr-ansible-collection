@@ -1,0 +1,6 @@
+---
+- name: Manage Ubuntu archive sources
+  ansible.builtin.import_tasks: configure.yml
+  when:
+    - ansible_facts['distribution'] == 'Ubuntu'
+    - _ubuntu_apt_sources_profile is not none

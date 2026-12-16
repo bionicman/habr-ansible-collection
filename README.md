@@ -71,6 +71,7 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `systemd_units`: Iterates over declarative system and user unit lifecycles.
 - `sysctl`: Manages a dedicated persistent sysctl file and the matching live kernel values.
 - `timezone`: Declarative management of the system timezone.
+- `ubuntu_apt_sources`: Manage Ubuntu archive and security sources.
 - `users`: Declarative management of Linux users (UIDs, shells, groups).
 
 ## Usage Example

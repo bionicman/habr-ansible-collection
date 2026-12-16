@@ -1,0 +1,53 @@
+---
+- name: Inspect enabled APT sources
+  ansible.builtin.command:
+    argv:
+      - apt-get
+      - indextargets
+      - --no-release-info
+      - --format
+      - '$(SOURCESENTRY)|$(COMPONENT)|$(REPO_URI)'
+  environment:
+    LC_ALL: C
+  register: _ubuntu_apt_sources_targets
+  changed_when: false
+  check_mode: false
+
+- name: Refuse conflicting Ubuntu archive sources
+  ansible.builtin.assert:
+    that:
+      - _ubuntu_apt_sources_conflicts | length == 0
+      - _ubuntu_apt_sources_duplicates | length == 0
+    fail_msg: >-
+      Reconcile these Ubuntu archive sources before managing ubuntu.sources:
+      {{ (_ubuntu_apt_sources_conflicts + _ubuntu_apt_sources_duplicates) | join(', ') }}
+  vars:
+    _ubuntu_apt_sources_archive_pattern: >-
+      \|(main|restricted|universe|multiverse)\|(?:[^:]+://[^/]+/ubuntu(?:-ports)?|{{ _ubuntu_apt_sources_mirror_pattern }})/?$
+    _ubuntu_apt_sources_mirror_pattern: >-
+      {{
+        _ubuntu_apt_sources_profile | map(attribute='uris') | flatten
+        | map('regex_replace', '/+$', '') | map('regex_escape') | unique | join('|')
+      }}
+    _ubuntu_apt_sources_conflicts: >-
+      {{
+        _ubuntu_apt_sources_targets.stdout_lines
+        | reject('match', '^/etc/apt/sources[.]list[.]d/ubuntu[.]sources:')
+        | select('search', _ubuntu_apt_sources_archive_pattern)
+        | map('regex_replace', '[|].*$', '')
+        | unique | list
+      }}
+    _ubuntu_apt_sources_duplicates: >-
+      {{
+        _ubuntu_apt_sources_targets.stderr_lines
+        | select('search', 'configured multiple times in .*ubuntu[.]sources:')
+        | unique | list
+      }}
+
+- name: Configure Ubuntu archive sources
+  ansible.builtin.import_role:
+    name: habr.linuxhost.apt_repo
+  vars:
+    apt_repo_config:
+      name: ubuntu
+      stanzas: "{{ _ubuntu_apt_sources_profile }}"
