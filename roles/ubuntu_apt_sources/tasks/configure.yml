@@ -22,8 +22,16 @@
       Reconcile these Ubuntu archive sources before managing ubuntu.sources:
       {{ (_ubuntu_apt_sources_conflicts + _ubuntu_apt_sources_duplicates) | join(', ') }}
   vars:
+    _ubuntu_apt_sources_standard_components: [main, restricted, universe, multiverse]
     _ubuntu_apt_sources_archive_pattern: >-
-      \|(main|restricted|universe|multiverse)\|(?:[^:]+://[^/]+/ubuntu(?:-ports)?|{{ _ubuntu_apt_sources_mirror_pattern }})/?$
+      \|(?:{{ _ubuntu_apt_sources_standard_components | join('|') }})\|[^:]+://[^/]+/ubuntu(?:-ports)?/?$
+    _ubuntu_apt_sources_configured_pattern: >-
+      \|(?:{{ _ubuntu_apt_sources_component_pattern }})\|(?:{{ _ubuntu_apt_sources_mirror_pattern }})/?$
+    _ubuntu_apt_sources_component_pattern: >-
+      {{
+        (_ubuntu_apt_sources_standard_components + ubuntu_apt_sources_components)
+        | unique | map('regex_escape') | join('|')
+      }}
     _ubuntu_apt_sources_mirror_pattern: >-
       {{
         _ubuntu_apt_sources_profile | map(attribute='uris') | flatten
@@ -33,7 +41,8 @@
       {{
         _ubuntu_apt_sources_targets.stdout_lines
         | reject('match', '^/etc/apt/sources[.]list[.]d/ubuntu[.]sources:')
-        | select('search', _ubuntu_apt_sources_archive_pattern)
+        | select('search', _ubuntu_apt_sources_archive_pattern ~ '|' ~
+            _ubuntu_apt_sources_configured_pattern)
         | map('regex_replace', '[|].*$', '')
         | unique | list
       }}
@@ -50,4 +59,5 @@
   vars:
     apt_repo_config:
       name: ubuntu
+      state: present
       stanzas: "{{ _ubuntu_apt_sources_profile }}"

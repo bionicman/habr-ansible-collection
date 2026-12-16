@@ -6,9 +6,11 @@ profile by release and architecture, then passes both stanzas to `apt_repo`.
 Hosts without a matching profile are skipped.
 Run the play as root or set `become: true`. Before writing, the role checks
 enabled APT entries outside the managed file. It stops on targets that
-duplicate the managed file or serve standard Ubuntu components from a configured
-mirror or an archive at `/ubuntu/` or `/ubuntu-ports/`. Reconcile reported sources by
-hand, including any previous-release entries. The role leaves other files in place.
+duplicate the managed file or serve standard Ubuntu components from a
+configured mirror or an archive at `/ubuntu/` or `/ubuntu-ports/`. Configured
+mirrors are also checked for custom components listed in inventory. Reconcile
+reported sources by hand, including any previous-release entries. The role
+leaves other files in place.
 Other custom mirror layouts may require a separate check.
 
 ## Inventory overrides
