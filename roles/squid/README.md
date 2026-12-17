@@ -1,11 +1,12 @@
 # Squid
 
-Installs Ubuntu's `squid` package and optionally manages
+Installs Ubuntu's Squid package and optionally manages
 `/etc/squid/conf.d/90-ansible.conf`. The packaged configuration and systemd
 unit stay in place. Tested on Ubuntu 26.04 (Resolute).
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `squid_package` | `squid` | Set to `squid-openssl` for the OpenSSL variant on Ubuntu 24.04 (Noble). |
 | `squid_configuration` | `null` | Raw Squid configuration for the managed drop-in. |
 | `squid_proxy` | `null` | Authenticated forward proxy with one or more HTTP or HTTPS listeners. Mutually exclusive with `squid_configuration`. |
 | `squid_auth_passwd` | `null` | Precomputed htpasswd entries as `{user, hash}` mappings. Required for `squid_proxy`. An empty list writes an empty file and revokes all configured users. A null value skips file management. |
@@ -18,7 +19,12 @@ management, including leaving an existing drop-in in place.
 
 ## Authenticated HTTP and HTTPS forward proxy
 
+On Ubuntu 24.04 (Noble), select `squid-openssl` as shown below. On Ubuntu
+26.04 (Resolute), keep `squid_package: squid` and install the `squid-openssl`
+add-on separately to provide the OpenSSL binary.
+
 ```yaml
+squid_package: squid-openssl
 squid_proxy:
   listeners:
     - listen: "0.0.0.0:3129"
