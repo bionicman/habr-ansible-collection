@@ -1,0 +1,88 @@
+---
+- name: Inspect running WireGuard interface
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - is-active
+      - --quiet
+      - "{{ _wireguard_unit }}"
+  register: _wireguard_active
+  changed_when: false
+  failed_when: _wireguard_active.rc not in [0, 3, 4]
+
+- name: Require previous profile for an active WireGuard unit
+  ansible.builtin.assert:
+    that: _wireguard_active.rc != 0 or _wireguard_live_profile.stat.isreg | default(false)
+    fail_msg: "Cannot replace {{ _wireguard_unit }} without a regular previous profile for teardown."
+    quiet: true
+
+- name: Preserve previous WireGuard profile for recovery
+  ansible.builtin.copy:
+    src: "{{ _wireguard_profile_path }}"
+    dest: "{{ _wireguard_previous_path }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0600"
+  when: _wireguard_live_profile.stat.exists
+  changed_when: false
+  diff: false
+  no_log: true
+
+- name: Stop active WireGuard interface with its previous profile
+  ansible.builtin.systemd_service:
+    name: "{{ _wireguard_unit }}"
+    state: stopped
+  when: _wireguard_active.rc == 0
+
+- name: Switch to the staged WireGuard profile
+  block:
+    - name: Install staged WireGuard profile
+      ansible.builtin.copy:
+        src: "{{ _wireguard_candidate_path }}"
+        dest: "{{ _wireguard_profile_path }}"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+      diff: false
+      no_log: true
+
+    - name: Start WireGuard interface with its new profile
+      ansible.builtin.systemd_service:
+        name: "{{ _wireguard_unit }}"
+        state: started
+  rescue:
+    - name: Stop unsuccessful WireGuard activation
+      ansible.builtin.systemd_service:
+        name: "{{ _wireguard_unit }}"
+        state: stopped
+
+    - name: Restore previous WireGuard profile
+      ansible.builtin.copy:
+        src: "{{ _wireguard_previous_path }}"
+        dest: "{{ _wireguard_profile_path }}"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+      when: _wireguard_live_profile.stat.exists
+      diff: false
+      no_log: true
+
+    - name: Remove failed initial WireGuard profile
+      ansible.builtin.file:
+        path: "{{ _wireguard_profile_path }}"
+        state: absent
+      when: not _wireguard_live_profile.stat.exists
+      diff: false
+
+    - name: Bring the previous WireGuard interface back up
+      ansible.builtin.systemd_service:
+        name: "{{ _wireguard_unit }}"
+        state: started
+      when: _wireguard_active.rc == 0
+
+    - name: Report unsuccessful WireGuard profile change
+      ansible.builtin.fail:
+        msg: "Activation of {{ _wireguard_unit }} failed. The previous profile and active state were restored."

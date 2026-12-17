@@ -1,0 +1,15 @@
+---
+galaxy_info:
+  role_name: wireguard
+  author: Amassica infrastructure maintainers
+  description: Manage declarative WireGuard interfaces with wg-quick
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - focal
+        - jammy
+        - noble
+        - resolute
+dependencies: []
