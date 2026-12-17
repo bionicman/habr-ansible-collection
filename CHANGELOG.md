@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [3.13.0] - 2026-12-17
+
+### Added
+- `bird`: Install BIRD 3 from CZ.NIC and optionally deploy a validated configuration from native routing options.
+
 ## [3.12.1] - 2026-12-17
 
 ### Fixed

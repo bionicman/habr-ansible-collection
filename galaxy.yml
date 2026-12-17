@@ -1,7 +1,7 @@
 ---
 namespace: habr
 name: linuxhost
-version: 3.12.1
+version: 3.13.0
 readme: README.md
 
 authors:
@@ -17,6 +17,7 @@ tags:
 
 license:
   - MIT
+  - GPL-2.0-or-later
 
 dependencies:
   ansible.mariadb: ">=6.0.2,<7.0.0"
