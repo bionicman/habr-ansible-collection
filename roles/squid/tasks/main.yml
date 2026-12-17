@@ -2,11 +2,14 @@
 - name: Validate Squid role inputs
   ansible.builtin.assert:
     that:
+      - squid_package in ['squid', 'squid-openssl']
       - squid_configuration is none or squid_configuration is string
       - squid_service_manage is boolean
       - squid_proxy is none or (squid_proxy is mapping and squid_configuration is none and squid_auth_passwd is not none)
       - squid_auth_passwd is none or (squid_auth_passwd is sequence and squid_auth_passwd is not string and squid_auth_passwd is not mapping)
-    fail_msg: Choose a raw drop-in or a structured proxy, and define squid_auth_passwd for a structured proxy.
+    fail_msg: >-
+      Set squid_package to squid or squid-openssl. Choose a raw drop-in or a structured
+      proxy, and define squid_auth_passwd for a structured proxy.
     quiet: true
 
 - name: Validate structured Squid proxy settings
@@ -74,7 +77,7 @@
 
 - name: Install Squid
   ansible.builtin.apt:
-    name: squid
+    name: "{{ squid_package }}"
     state: present
     install_recommends: false
     policy_rc_d: 101
