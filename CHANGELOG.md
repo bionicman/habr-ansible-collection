@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [3.12.1] - 2026-12-17
+
+### Fixed
+- `squid`: Allow the standalone OpenSSL Squid package on Ubuntu Noble.
+
 ## [3.12.0] - 2026-12-17
 
 ### Added
