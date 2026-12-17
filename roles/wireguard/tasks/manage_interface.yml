@@ -1,0 +1,27 @@
+---
+- name: Inspect installed WireGuard profile
+  ansible.builtin.stat:
+    path: "{{ _wireguard_profile_path }}"
+  register: _wireguard_live_profile
+
+- name: Inspect staged WireGuard profile
+  ansible.builtin.stat:
+    path: "{{ _wireguard_candidate_path }}"
+  register: _wireguard_candidate_profile
+
+- name: Replace WireGuard profile when its contents change
+  ansible.builtin.include_tasks: replace_interface.yml
+  when: _wireguard_live_profile.stat.checksum | default('') != _wireguard_candidate_profile.stat.checksum
+
+- name: Secure WireGuard profile permissions
+  ansible.builtin.file:
+    path: "{{ _wireguard_profile_path }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Enable and start WireGuard interface
+  ansible.builtin.systemd_service:
+    name: "{{ _wireguard_unit }}"
+    enabled: true
+    state: started

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [3.12.0] - 2026-12-17
+
+### Added
+- `wireguard`: Manage WireGuard interfaces, peers, and explicit retirements through the packaged wg-quick units.
+
+### Fixed
+- `docker`: Allow check mode on fresh hosts with a configured `docker_users` list.
+
 ## [3.11.0] - 2026-12-16
 
 ### Added

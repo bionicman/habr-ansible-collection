@@ -1,0 +1,129 @@
+---
+- name: Validate WireGuard interface lists
+  ansible.builtin.assert:
+    that:
+      - wireguard_interfaces is sequence and wireguard_interfaces is not string and wireguard_interfaces is not mapping
+      - wireguard_interfaces | select('mapping') | list | length == wireguard_interfaces | length
+      - wireguard_absent_interfaces is sequence and wireguard_absent_interfaces is not string and wireguard_absent_interfaces is not mapping
+    quiet: true
+
+- name: Validate WireGuard interface names
+  ansible.builtin.assert:
+    that:
+      - _wireguard_names | select('string') | list | length == _wireguard_names | length
+      - _wireguard_names | reject('match', _wireguard_name_pattern) | list | length == 0
+      - _wireguard_names | unique(case_sensitive=true) | length == _wireguard_names | length
+    fail_msg: Specify each valid WireGuard interface name once across present and absent lists.
+    quiet: true
+  vars:
+    _wireguard_names: "{{ (wireguard_interfaces | map(attribute='name', default='') | list) + wireguard_absent_interfaces }}"
+    _wireguard_name_pattern: '^(?!\.{1,2}\Z)[A-Za-z0-9_=+.-]{1,15}\Z'
+
+- name: Validate WireGuard profiles
+  ansible.builtin.include_tasks:
+    file: validate_interface.yml
+    apply:
+      no_log: true
+  loop: "{{ wireguard_interfaces }}"
+  loop_control:
+    loop_var: wireguard_interface
+    label: "{{ wireguard_interface.name }}"
+  no_log: true
+
+- name: Install WireGuard tools
+  ansible.builtin.apt:
+    name: wireguard-tools
+    state: present
+    update_cache: "{{ not ansible_check_mode }}"
+    cache_valid_time: "{{ 3600 if not ansible_check_mode else 0 }}"
+
+- name: Create WireGuard configuration directory
+  ansible.builtin.file:
+    path: /etc/wireguard
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Inspect wg-quick executable in check mode
+  ansible.builtin.stat:
+    path: /usr/bin/wg-quick
+  register: _wireguard_wg_quick
+  when: ansible_check_mode
+
+- name: Preview WireGuard profiles
+  ansible.builtin.template:
+    src: wireguard.conf.j2
+    dest: "/etc/wireguard/{{ wireguard_interface.name }}.conf"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: "{{ wireguard_interfaces }}"
+  loop_control:
+    loop_var: wireguard_interface
+    label: "{{ wireguard_interface.name }}"
+  diff: false
+  no_log: true
+  when: ansible_check_mode
+
+- name: Apply WireGuard profiles
+  when:
+    - not ansible_check_mode
+    - wireguard_interfaces | length > 0
+  block:
+    - name: Create private WireGuard staging directory
+      ansible.builtin.tempfile:
+        path: /etc/wireguard
+        state: directory
+        prefix: .ansible-wireguard-
+      register: _wireguard_staging
+      changed_when: false
+
+    - name: Stage and parse WireGuard profiles
+      ansible.builtin.include_tasks:
+        file: stage_interface.yml
+        apply:
+          no_log: true
+      loop: "{{ wireguard_interfaces }}"
+      loop_control:
+        loop_var: wireguard_interface
+        label: "{{ wireguard_interface.name }}"
+      no_log: true
+
+    - name: Activate staged WireGuard profiles
+      ansible.builtin.include_tasks: manage_interface.yml
+      loop: "{{ wireguard_interfaces | map(attribute='name') | list }}"
+      loop_control:
+        loop_var: wireguard_interface_name
+  always:
+    - name: Remove private WireGuard staging directory
+      ansible.builtin.file:
+        path: "{{ _wireguard_staging.path }}"
+        state: absent
+      changed_when: false
+      when: _wireguard_staging.path is defined
+
+- name: Preview activation of existing WireGuard units
+  ansible.builtin.systemd_service:
+    name: "wg-quick@{{ item }}.service"
+    enabled: true
+    state: started
+  loop: "{{ wireguard_interfaces | map(attribute='name') | list }}"
+  when:
+    - ansible_check_mode
+    - _wireguard_wg_quick.stat.exists
+
+- name: Disable explicitly retired WireGuard interfaces
+  ansible.builtin.systemd_service:
+    name: "wg-quick@{{ item }}.service"
+    enabled: false
+    state: stopped
+  loop: "{{ wireguard_absent_interfaces }}"
+  when: not ansible_check_mode or _wireguard_wg_quick.stat.exists
+
+- name: Remove explicitly retired WireGuard profiles
+  ansible.builtin.file:
+    path: "/etc/wireguard/{{ item }}.conf"
+    state: absent
+  loop: "{{ wireguard_absent_interfaces }}"
+  diff: false

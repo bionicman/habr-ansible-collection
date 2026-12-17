@@ -73,6 +73,7 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `timezone`: Declarative management of the system timezone.
 - `ubuntu_apt_sources`: Manage Ubuntu archive and security sources.
 - `users`: Declarative management of Linux users (UIDs, shells, groups).
+- `wireguard`: Manage WireGuard profiles through the packaged wg-quick systemd units.
 
 ## Usage Example
 
