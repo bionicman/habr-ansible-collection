@@ -32,6 +32,7 @@ Detailed documentation for each role is available in its respective `roles/<name
 Some roles may also include a role-local `DEVELOPMENT.md` with internal design notes and contributor guidance for that specific role.
 
 - `apt_repo`: Helper role to manage APT repositories (supports legacy lists and deb822 sources).
+- `bird`: Installs BIRD 3, optionally renders its configuration, and manages the packaged systemd unit.
 - `clickhouse`: Installs exact ClickHouse Server packages, manages native config fragments, and optionally manages local ClickHouse Keeper.
 - `dell_openmanage`: Configures Dell OpenManage iSM APT repository and installs Dell iSM packages.
 - `dnsdist`: Installs the dnsdist package, manages its systemd service, and optionally deploys validated Lua configuration.

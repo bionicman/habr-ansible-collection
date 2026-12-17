@@ -1,0 +1,7 @@
+---
+- name: Reload BIRD
+  ansible.builtin.systemd_service:
+    name: bird.service
+    state: reloaded
+  become: true
+  when: bird_service_manage

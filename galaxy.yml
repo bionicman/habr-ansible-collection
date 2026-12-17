@@ -17,6 +17,7 @@ tags:
 
 license:
   - MIT
+  - GPL-2.0-or-later
 
 dependencies:
   ansible.mariadb: ">=6.0.2,<7.0.0"
