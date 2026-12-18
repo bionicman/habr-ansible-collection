@@ -1,13 +1,4 @@
 ---
-- name: Netplan generate
-  ansible.builtin.command:
-    argv:
-      - "{{ netplan_exec }}"
-      - generate
-  become: true
-  changed_when: true
-  when: netplan_generate | bool
-
 - name: Netplan try
   ansible.builtin.command:
     argv:
