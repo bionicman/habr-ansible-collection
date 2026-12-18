@@ -52,6 +52,7 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `mongodb`: Installs MongoDB Community Server with optional authorization and replica-set bootstrap.
 - `mongodb_assets`: Manages MongoDB application users and database-scoped privileges.
 - `netfilter`: Declarative `iptables` and `ipset` management via `netfilter-persistent`.
+- `netplan`: Renders Netplan configuration and optionally applies network changes.
 - `nginx`: Installs and configures Nginx using a layout-driven approach (Debian/Upstream).
 - `nodejs`: Declarative system and user Node.js environments through Ubuntu, NodeSource or NVM.
 - `otel_collector`: Installs and manages OpenTelemetry Collector Contrib from a verified official Debian package.

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [3.14.0] - 2026-12-18
+
+### Added
+- `netplan`: Manage native and legacy Netplan configuration on Ubuntu Jammy, Noble, and Resolute. Back up the managed file and restore it if generation fails.
+
 ## [3.13.0] - 2026-12-17
 
 ### Added

@@ -1,0 +1,22 @@
+---
+netplan_generate: true
+netplan_try: false
+netplan_apply: false
+netplan_exec: "/usr/sbin/netplan"
+netplan_config_file_location: "/etc/netplan"
+netplan_config_file_name: "config.yaml"
+netplan_cloudinit: true
+
+netplan_config: {}
+
+netplan_config_version: 2
+netplan_config_renderer: "networkd"
+
+netplan_config_disable_dhcp4: false
+netplan_config_disable_dhcp6: false
+netplan_config_disable_accept_ra: false
+
+netplan_config_ethernets: []
+netplan_config_bonds: []
+netplan_config_vlans: []
+netplan_config_bridges: []

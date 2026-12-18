@@ -1,0 +1,35 @@
+---
+- name: Generate the backend configuration or restore the previous file
+  become: true
+  vars:
+    _netplan_path: "{{ netplan_config_file_location }}/{{ netplan_config_file_name }}"
+  block:
+    - name: Generate the Netplan backend configuration
+      ansible.builtin.command:
+        argv:
+          - "{{ netplan_exec }}"
+          - generate
+      changed_when: true
+
+  rescue:
+    - name: Restore the previous Netplan file
+      ansible.builtin.copy:
+        src: "{{ _netplan_file.backup_file }}"
+        dest: "{{ _netplan_path }}"
+        remote_src: true
+        owner: "{{ _netplan_previous.stat.uid }}"
+        group: "{{ _netplan_previous.stat.gid }}"
+        mode: preserve
+      when: _netplan_file.backup_file is defined
+
+    - name: Remove the rejected Netplan file when there was no previous file
+      ansible.builtin.file:
+        path: "{{ _netplan_path }}"
+        state: absent
+      when:
+        - _netplan_file is changed
+        - not _netplan_previous.stat.exists
+
+    - name: Stop after Netplan rejects the change
+      ansible.builtin.fail:
+        msg: "Netplan generation failed. Backup: {{ _netplan_file.backup_file | default('none') }}."
