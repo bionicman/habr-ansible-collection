@@ -17,7 +17,10 @@ netplan_config:
         accept-ra: true
 ```
 
-By default the role runs `netplan generate` when the file changes.
+Before replacing an existing configuration file, the role makes an Ansible
+backup alongside the configuration and reports its path. By default it runs `netplan generate` after
+writing the file. If generation fails, it restores the previous file or
+removes the rejected file if no previous file existed, then fails the play.
 Set `netplan_apply: true` to apply the change to the running network.
 Applying the configuration can interrupt active network connections.
 The role skips writing a file when no network settings are supplied.
