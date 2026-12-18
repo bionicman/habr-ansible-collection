@@ -1,0 +1,60 @@
+---
+- name: Configure Netplan
+  become: true
+  vars:
+    _netplan_path: "{{ netplan_config_file_location }}/{{ netplan_config_file_name }}"
+  when: >-
+    netplan_config | length > 0 or netplan_config_ethernets | length > 0 or
+    netplan_config_bonds | length > 0 or netplan_config_vlans | length > 0 or
+    netplan_config_bridges | length > 0
+  tags:
+    - netplan
+  block:
+    - name: Check whether the Netplan file exists
+      ansible.builtin.stat:
+        path: "{{ _netplan_path }}"
+      register: _netplan_previous
+
+    - name: Write the Netplan file and back up the previous version
+      ansible.builtin.template:
+        src: config.yaml.j2
+        dest: "{{ _netplan_path }}"
+        owner: root
+        group: root
+        mode: "0600"
+        backup: true
+      register: _netplan_file
+
+    - name: Report the Netplan backup path
+      ansible.builtin.debug:
+        msg: "{{ _netplan_file.backup_file }}"
+      when: _netplan_file.backup_file is defined
+
+- name: Remove the cloud-init Netplan file
+  ansible.builtin.file:
+    dest: "{{ netplan_config_file_location }}/50-cloud-init.yaml"
+    state: "absent"
+  when: not netplan_cloudinit | bool
+  become: true
+  register: _netplan_cloudinit_file
+  tags:
+    - netplan
+
+- name: Finish Netplan configuration changes
+  when: _netplan_file is changed or _netplan_cloudinit_file is changed
+  tags:
+    - netplan
+  block:
+    - name: Generate the backend configuration
+      ansible.builtin.import_tasks: generate.yml
+      when:
+        - netplan_generate | bool
+        - not ansible_check_mode
+
+    - name: Notify Netplan application handlers
+      ansible.builtin.debug:
+        msg: Netplan configuration changed.
+      changed_when: true
+      notify:
+        - Netplan try
+        - Netplan apply

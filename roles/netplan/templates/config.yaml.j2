@@ -1,0 +1,179 @@
+{% if netplan_config %}
+{{ netplan_config | ansible.builtin.to_nice_yaml(indent=2, sort_keys=false) -}}
+{% else %}
+{# interface - addresses macro #}
+{% macro render_iface_addresses(i) %}
+{% set interface = i.keys() | first %}
+{% if i[interface].addresses is defined %}
+      addresses:
+{% for address in i[interface].addresses %}
+        - "{{ address }}"
+{% endfor %}
+{% endif %}
+{# interface - dhcp4 #}
+{% set dhcp4 = i[interface].dhcp4 | default(i.dhcp4 | default(none)) %}
+{% if dhcp4 is not none %}
+{% if dhcp4 | bool %}
+      dhcp4: true
+{% else %}
+      dhcp4: false
+{% endif %}
+{% else %}
+{% if netplan_config_disable_dhcp4 %}
+      dhcp4: false
+{% endif %}
+{% endif %}
+{# interface - dhcp6 #}
+{% set dhcp6 = i[interface].dhcp6 | default(i.dhcp6 | default(none)) %}
+{% if dhcp6 is not none %}
+{% if dhcp6 | bool %}
+      dhcp6: true
+{% else %}
+      dhcp6: false
+{% endif %}
+{% else %}
+{% if netplan_config_disable_dhcp6 %}
+      dhcp6: false
+{% endif %}
+{% endif %}
+{# interface - accept-ra #}
+{% set accept_ra = i[interface].accept_ra | default(i.accept_ra | default(none)) %}
+{% if accept_ra is not none %}
+{% if accept_ra | bool %}
+      accept-ra: true
+{% else %}
+      accept-ra: false
+{% endif %}
+{% else %}
+{% if netplan_config_disable_accept_ra %}
+      accept-ra: false
+{% endif %}
+{% endif %}
+{% endmacro %}
+{# interface - routes macro #}
+{% macro render_iface_routes(i) %}
+{% set interface = i.keys() | first %}
+{% if i[interface].routes is defined %}
+      routes:
+{% for route in i[interface].routes %}
+        - to: "{{ route.to }}"
+          via: "{{ route.via }}"
+{% endfor %}
+{% endif %}
+{% endmacro %}
+{# interface - nameservers macro #}
+{% macro render_iface_nameservers(i) %}
+{% set interface = i.keys() | first %}
+{% if i[interface].nameservers is defined %}
+      nameservers:
+{% if i[interface].nameservers.addresses is defined %}
+        addresses:
+{% for address in i[interface].nameservers.addresses %}
+          - "{{ address }}"
+{% endfor %}
+{% endif %}
+{% if i[interface].nameservers.search is defined %}
+{% if i[interface].nameservers.search | length > 0 %}
+        search:
+{% for domain in i[interface].nameservers.search %}
+          - "{{ domain }}"
+{% endfor %}
+{% else %}
+        search: []
+{% endif %}
+{% endif %}
+{% endif %}
+{% endmacro %}
+{# interface - interfaces macro #}
+{% macro render_iface_interfaces(i) %}
+{% set interface = i.keys() | first %}
+{% if i[interface].interfaces is defined %}
+      interfaces:
+{% for iface in i[interface].interfaces %}
+        - "{{ iface }}"
+{% endfor %}
+{% endif %}
+{% endmacro %}
+network:
+  version: {{ netplan_config_version | int }}
+  renderer: {{ netplan_config_renderer }}
+{% if netplan_config_ethernets is defined and netplan_config_ethernets | length > 0 %}
+
+  # Ethernets
+
+  ethernets:
+{% for i in netplan_config_ethernets %}
+{% set interface = i.keys() | first %}
+    {{ interface }}:
+{% if i[interface].match.name is defined %}
+      match:
+        name: {{ i[interface].match.name | to_json }}
+{% endif %}
+{{ render_iface_addresses(i) -}}
+{{ render_iface_routes(i) -}}
+{{ render_iface_nameservers(i) -}}
+{% endfor %}
+{% endif %}
+{% if netplan_config_bonds is defined and netplan_config_bonds | length > 0 %}
+
+  # Bonds
+
+  bonds:
+{% for i in netplan_config_bonds %}
+{% set interface = i.keys() | first %}
+    {{ interface }}:
+{{ render_iface_interfaces(i) -}}
+{# bond - parameters #}
+{% if i[interface].parameters is defined %}
+      parameters:
+{% if i[interface].parameters.mode is defined %}
+        mode: "{{ i[interface].parameters.mode }}"
+{% endif %}
+{% if i[interface].parameters.lacp_rate is defined %}
+        lacp-rate: "{{ i[interface].parameters.lacp_rate }}"
+{% endif %}
+{% if i[interface].parameters.transmit_hash_policy is defined %}
+        transmit-hash-policy: "{{ i[interface].parameters.transmit_hash_policy }}"
+{% endif %}
+{% endif %}
+{{ render_iface_addresses(i) -}}
+{{ render_iface_routes(i) -}}
+{{ render_iface_nameservers(i) -}}
+{% endfor %}
+{% endif %}
+{% if netplan_config_vlans is defined and netplan_config_vlans | length > 0 %}
+
+  # Vlans
+
+  vlans:
+{% for i in netplan_config_vlans %}
+{% set interface = i.keys() | first %}
+    {{ interface }}:
+{# vlan - id #}
+{% if i[interface].id is defined %}
+      id: {{ i[interface].id | int }}
+{% endif %}
+{# vlan - link #}
+{% if i[interface].link is defined %}
+      link: {{ i[interface].link }}
+{% endif %}
+{{ render_iface_addresses(i) -}}
+{{ render_iface_routes(i) -}}
+{{ render_iface_nameservers(i) -}}
+{% endfor %}
+{% endif %}
+{% if netplan_config_bridges is defined and netplan_config_bridges | length > 0 %}
+
+  # Bridges
+
+  bridges:
+{% for i in netplan_config_bridges %}
+{% set interface = i.keys() | first %}
+    {{ interface }}:
+{{ render_iface_interfaces(i) -}}
+{{ render_iface_addresses(i) -}}
+{{ render_iface_routes(i) -}}
+{{ render_iface_nameservers(i) -}}
+{% endfor %}
+{% endif %}
+{% endif %}

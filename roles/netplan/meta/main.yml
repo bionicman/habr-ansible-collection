@@ -1,0 +1,16 @@
+---
+galaxy_info:
+  role_name: "netplan"
+  author: "Habr Team <servers@habr.team>, Vadim Rybalko <vadim@habr.team>"
+  description: "Manage a Netplan configuration file"
+  company: "Habr"
+  issue_tracker_url: "https://github.com/habralab/habr-ansible-collection/issues"
+  license: "MIT"
+  min_ansible_version: "2.16"
+  platforms:
+    - name: "Ubuntu"
+      versions:
+        - "jammy"
+        - "noble"
+        - "resolute"
+dependencies: []
