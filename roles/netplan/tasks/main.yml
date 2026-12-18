@@ -1,0 +1,32 @@
+---
+- name: Configure Netplan
+  ansible.builtin.template:
+    src: "config.yaml.j2"
+    dest: "{{ netplan_config_file_location }}/{{ netplan_config_file_name }}"
+    owner: root
+    group: root
+    mode: "0600"
+  become: true
+  when: >-
+    netplan_config | length > 0 or netplan_config_ethernets | length > 0 or
+    netplan_config_bonds | length > 0 or netplan_config_vlans | length > 0 or
+    netplan_config_bridges | length > 0
+  notify:
+    - "Netplan generate"
+    - "Netplan try"
+    - "Netplan apply"
+  tags:
+    - netplan
+
+- name: Remove the cloud-init Netplan file
+  ansible.builtin.file:
+    dest: "{{ netplan_config_file_location }}/50-cloud-init.yaml"
+    state: "absent"
+  when: not netplan_cloudinit | bool
+  become: true
+  notify:
+    - "Netplan generate"
+    - "Netplan try"
+    - "Netplan apply"
+  tags:
+    - netplan
