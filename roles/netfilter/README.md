@@ -171,7 +171,7 @@ netfilter_iptables:
         policy: "DROP"
         rules:
           - "-i lo -j ACCEPT"
-          - "-d 127.0.0.0/8 -i lo -j REJECT --reject-with icmp-port-unreachable"
+          - "-d 127.0.0.0/8 -j REJECT --reject-with icmp-port-unreachable"
           - "-m state --state RELATED,ESTABLISHED -j ACCEPT"
           - "-f -j DROP"
           - "-p tcp -m tcp --tcp-flags FIN,SYN,RST,PSH,ACK,URG FIN,SYN,RST,PSH,ACK,URG -j DROP"
@@ -192,7 +192,7 @@ netfilter_iptables:
         policy: "DROP"
         rules:
           - "-i lo -j ACCEPT"
-          - "-d ::1/128 -i lo -j REJECT --reject-with icmp6-port-unreachable"
+          - "-d ::1/128 -j REJECT --reject-with icmp6-port-unreachable"
           - "-s fe80::/10 -j ACCEPT"
           - "-d ff00::/8 -j ACCEPT"
           - "-m set --match-set blacklist.v6 src -j DROP"
@@ -320,7 +320,7 @@ netfilter_iptables:
         policy: "ACCEPT"
         rules:
           - "-i lo -j ACCEPT"
-          - "-d 127.0.0.0/8 -i lo -j REJECT --reject-with icmp-port-unreachable"
+          - "-d 127.0.0.0/8 -j REJECT --reject-with icmp-port-unreachable"
           - "-m set --match-set blacklist.v4 src -j DROP"
           - "-m set --match-set whitelist.v4 src -j ACCEPT"
           - "-m state --state RELATED,ESTABLISHED -j ACCEPT"
@@ -401,7 +401,7 @@ netfilter_iptables:
         policy: "ACCEPT"
         rules:
           - "-i lo -j ACCEPT"
-          - "-d ::1/128 -i lo -j REJECT --reject-with icmp6-port-unreachable"
+          - "-d ::1/128 -j REJECT --reject-with icmp6-port-unreachable"
           - "-s fe80::/10 -j ACCEPT"
           - "-d ff00::/8 -j ACCEPT"
           - "-m set --match-set blacklist.v6 src -j DROP"
