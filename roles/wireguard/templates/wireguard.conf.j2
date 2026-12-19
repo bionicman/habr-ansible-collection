@@ -1,0 +1,34 @@
+# Managed by Ansible. Local changes will be overwritten.
+[Interface]
+{% if wireguard_interface.addresses | default([]) %}
+Address = {{ wireguard_interface.addresses | join(', ') }}
+{% endif %}
+{% if wireguard_interface.listen_port is defined %}
+ListenPort = {{ wireguard_interface.listen_port }}
+{% endif %}
+PrivateKey = {{ wireguard_interface.private_key }}
+MTU = {{ wireguard_interface.mtu | default(1420) }}
+SaveConfig = false
+{% if wireguard_interface.table is defined %}
+Table = {{ wireguard_interface.table }}
+{% endif %}
+{% for peer in wireguard_interface.peers | default([]) %}
+
+[Peer]
+{% if peer.name is defined %}
+# {{ peer.name }}
+{% endif %}
+PublicKey = {{ peer.public_key }}
+{% if peer.preshared_key is defined %}
+PresharedKey = {{ peer.preshared_key }}
+{% endif %}
+{% if peer.endpoint is defined %}
+Endpoint = {{ peer.endpoint }}
+{% endif %}
+{% if peer.allowed_ips | default([]) %}
+AllowedIPs = {{ peer.allowed_ips | join(', ') }}
+{% endif %}
+{% if peer.persistent_keepalive | default(0) != 0 %}
+PersistentKeepalive = {{ peer.persistent_keepalive }}
+{% endif %}
+{% endfor %}

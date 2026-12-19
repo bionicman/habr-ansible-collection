@@ -25,12 +25,12 @@
     - name: Verify MongoDB configuration composition
       ansible.builtin.assert:
         that:
-          - mongodb_config_effective.storage.dbPath == '/var/lib/mongodb'
-          - mongodb_config_effective.storage.wiredTiger.engineConfig.cacheSizeGB == 1
-          - mongodb_config_effective.systemLog.logAppend is boolean
-          - mongodb_config_effective.systemLog.logAppend
-          - mongodb_config_effective.net.port is number
-          - mongodb_config_effective.net.port == 27017
-          - mongodb_config_effective.replication.replSetName == 'expected-rs'
-          - mongodb_config_effective.security.authorization == 'enabled'
-          - mongodb_config_effective.security.keyFile == '/etc/mongodb-keyfile'
+          - _mongodb_config_effective.storage.dbPath == '/var/lib/mongodb'
+          - _mongodb_config_effective.storage.wiredTiger.engineConfig.cacheSizeGB == 1
+          - _mongodb_config_effective.systemLog.logAppend is boolean
+          - _mongodb_config_effective.systemLog.logAppend
+          - _mongodb_config_effective.net.port is number
+          - _mongodb_config_effective.net.port == 27017
+          - _mongodb_config_effective.replication.replSetName == 'expected-rs'
+          - _mongodb_config_effective.security.authorization == 'enabled'
+          - _mongodb_config_effective.security.keyFile == '/etc/mongodb-keyfile'

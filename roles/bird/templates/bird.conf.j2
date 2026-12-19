@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) Martin Mareš, Ondřej Filip, Pavel Machek,
+# Ondřej Zajíček and Maria Matějka. See COPYING for license terms.
+# Based on the CZ.NIC BIRD 3.4.1 package configuration.
+# {{ ansible_managed }}
+
+log syslog all;
+{% if bird_config.router_id is defined %}
+router id {{ bird_config.router_id }};
+{% endif %}
+
+protocol device {
+}
+
+protocol direct {
+	disabled;
+	ipv4;
+	ipv6;
+}
+
+{% set kernel = bird_config.kernel | default({}) %}
+{% for family in ['ipv4', 'ipv6'] if family in kernel %}
+{% set channel = kernel[family] %}
+protocol kernel {
+	{{ family }} {
+		import {{ channel.import | default('none') }};
+{% if channel.export is defined %}
+		export filter {
+{% if channel.export.source is defined %}
+			if source = {{ channel.export.source }} && net ~ [ {{ channel.export.prefixes | join(', ') }} ] then {
+{% else %}
+			if net ~ [ {{ channel.export.prefixes | join(', ') }} ] then {
+{% endif %}
+{% if channel.export.preferred_source is defined %}
+				krt_prefsrc = {{ channel.export.preferred_source }};
+{% endif %}
+				accept;
+			}
+			reject;
+		};
+{% else %}
+		export none;
+{% endif %}
+	};
+}
+{% endfor %}
+
+protocol static {
+	ipv4;
+}
+{% for family, ospf in (bird_config.ospf | default({})).items() %}
+
+protocol ospf v3 ospf_v{{ family[-1] }} {
+	{{ family }};
+	area {{ ospf.area | default(0) }} {
+{% for name, interface in ospf.interfaces.items() %}
+		interface {{ name | to_json }} {
+{% if interface.type is defined %}
+			type {{ interface.type }};
+{% endif %}
+{% if interface.cost is defined %}
+			cost {{ interface.cost }};
+{% endif %}
+{% if interface.stub | default(false) %}
+			stub yes;
+{% endif %}
+{% if interface.strict_nonbroadcast | default(false) %}
+			strict nonbroadcast yes;
+{% endif %}
+{% if interface.neighbors | default([]) %}
+			neighbors {
+{% for neighbor in interface.neighbors %}
+				{{ neighbor }};
+{% endfor %}
+			};
+{% endif %}
+		};
+{% endfor %}
+	};
+}
+{% endfor %}

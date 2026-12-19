@@ -1,0 +1,14 @@
+---
+galaxy_info:
+  role_name: squid
+  author: Habr Team <servers@habr.team>
+  description: Manage Squid and its optional native configuration drop-in on Ubuntu
+  company: Habr
+  issue_tracker_url: https://github.com/habralab/habr-ansible-collection/issues
+  license: MIT
+  min_ansible_version: "2.16.0"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - resolute
+dependencies: []

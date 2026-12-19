@@ -1,0 +1,17 @@
+{% for stanza in apt_repo_config.stanzas %}
+Types: {{ stanza.types | default(apt_repo_types) | join(' ') }}
+URIs: {{ stanza.uris | mandatory | join(' ') }}
+Suites: {{ stanza.suites | mandatory | join(' ') }}
+{% if stanza.components | default([]) | length > 0 %}
+Components: {{ stanza.components | join(' ') }}
+{% endif %}
+{% if stanza.architectures | default([]) | length > 0 %}
+Architectures: {{ stanza.architectures | join(' ') }}
+{% endif %}
+{% if stanza.signed_by is defined %}
+Signed-By: {{ stanza.signed_by }}
+{% endif %}
+{% if not loop.last %}
+
+{% endif %}
+{% endfor %}

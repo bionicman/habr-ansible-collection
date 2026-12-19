@@ -6,7 +6,7 @@ mongodb_repository_manage: true
 mongodb_repository_name: mongodb-org
 mongodb_repository_url: https://repo.mongodb.org/apt/ubuntu
 mongodb_repository_key_url: >-
-  https://pgp.mongodb.com/server-{{ mongodb_repository_key_version_map[mongodb_version] }}.asc
+  https://pgp.mongodb.com/server-{{ _mongodb_repository_key_version_map[mongodb_version] }}.asc
 mongodb_repository_suite: ""
 
 mongodb_packages:

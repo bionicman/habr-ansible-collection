@@ -1,0 +1,5 @@
+---
+_wireguard_unit: "wg-quick@{{ wireguard_interface_name }}.service"
+_wireguard_profile_path: "/etc/wireguard/{{ wireguard_interface_name }}.conf"
+_wireguard_candidate_path: "{{ _wireguard_staging.path }}/{{ wireguard_interface_name }}.conf"
+_wireguard_previous_path: "{{ _wireguard_staging.path }}/previous-{{ wireguard_interface_name }}.conf"

@@ -1,0 +1,22 @@
+---
+- name: Validate Squid configuration
+  ansible.builtin.command:
+    argv: [/usr/sbin/squid, -k, parse]
+  become: true
+  register: _squid_parse
+  changed_when: false
+  failed_when: >-
+    _squid_parse.rc != 0 or
+    _squid_parse.stderr is search('(^|\s)(ERROR|FATAL):') or
+    _squid_parse.stdout is search('(^|\s)(ERROR|FATAL):')
+  no_log: true
+  when: not ansible_check_mode
+  listen: Apply Squid configuration
+
+- name: Reload Squid
+  ansible.builtin.systemd_service:
+    name: squid.service
+    state: reloaded
+  become: true
+  when: squid_service_manage
+  listen: Apply Squid configuration

@@ -102,7 +102,8 @@ changes. It then skips Docker package installation with an informational
 message because APT cannot resolve those packages until the repository exists.
 Package changes are therefore not fully predicted on that first check-mode
 run. Runtime validation and CLI/container checks require installed binaries
-and a running daemon, so they are also skipped in check mode.
+and a running daemon, so they are also skipped in check mode. Group membership
+is evaluated in check mode once the `docker` group exists.
 
 ## Tags
 

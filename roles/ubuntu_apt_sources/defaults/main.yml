@@ -1,0 +1,2 @@
+---
+ubuntu_apt_sources_components: [main, universe, restricted, multiverse]

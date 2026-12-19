@@ -2,12 +2,12 @@
 - name: Inspect MongoDB shell binary
   ansible.builtin.stat:
     path: /usr/bin/mongosh
-  register: mongodb_shell_binary
+  register: _mongodb_shell_binary
 
 - name: Require MongoDB shell for topology and authentication bootstrap
   ansible.builtin.assert:
     that:
-      - mongodb_shell_binary.stat.exists
+      - _mongodb_shell_binary.stat.exists
     fail_msg: >-
       MongoDB bootstrap requires /usr/bin/mongosh. Add the mongodb-mongosh
       package to mongodb_packages or disable replica-set/authentication
@@ -22,7 +22,7 @@
 
 - name: Ensure MongoDB bootstrap script directory exists
   ansible.builtin.file:
-    path: "{{ mongodb_bootstrap_scripts_dir }}"
+    path: "{{ _mongodb_bootstrap_scripts_dir }}"
     state: directory
     owner: root
     group: root
@@ -31,7 +31,7 @@
 - name: Install MongoDB bootstrap scripts
   ansible.builtin.copy:
     src: "{{ item }}"
-    dest: "{{ mongodb_bootstrap_scripts_dir }}/{{ item }}"
+    dest: "{{ _mongodb_bootstrap_scripts_dir }}/{{ item }}"
     owner: root
     group: root
     mode: "0644"
@@ -51,7 +51,7 @@
       - "{{ mongodb_bootstrap_host }}"
       - --port
       - "{{ mongodb_net_port | string }}"
-      - "{{ mongodb_bootstrap_scripts_dir }}/replica-status.js"
+      - "{{ _mongodb_bootstrap_scripts_dir }}/replica-status.js"
   environment: &mongodb_bootstrap_environment
     MONGODB_ADMIN_DATABASE: "{{ mongodb_admin_database }}"
     MONGODB_ADMIN_USER: "{{ mongodb_admin_user }}"
@@ -59,9 +59,9 @@
     MONGODB_ADMIN_ROLES: "{{ mongodb_admin_roles | to_json }}"
     MONGODB_REPLICA_SET_NAME: "{{ mongodb_replica_set_name }}"
     MONGODB_REPLICA_SET_MEMBER: "{{ mongodb_replica_set_member }}"
-  register: mongodb_replica_set_status
+  register: _mongodb_replica_set_status
   changed_when: false
-  failed_when: mongodb_replica_set_status.rc not in [0, 94]
+  failed_when: _mongodb_replica_set_status.rc not in [0, 94]
   no_log: "{{ mongodb_bootstrap_no_log }}"
   when: mongodb_replica_set_initiate | bool
 
@@ -74,13 +74,13 @@
       - "{{ mongodb_bootstrap_host }}"
       - --port
       - "{{ mongodb_net_port | string }}"
-      - "{{ mongodb_bootstrap_scripts_dir }}/replica-init.js"
+      - "{{ _mongodb_bootstrap_scripts_dir }}/replica-init.js"
   environment: *mongodb_bootstrap_environment
   changed_when: true
   no_log: "{{ mongodb_bootstrap_no_log }}"
   when:
     - mongodb_replica_set_initiate | bool
-    - mongodb_replica_set_status.rc == 94
+    - _mongodb_replica_set_status.rc == 94
 
 - name: Wait for MongoDB replica set primary
   ansible.builtin.command:
@@ -91,13 +91,13 @@
       - "{{ mongodb_bootstrap_host }}"
       - --port
       - "{{ mongodb_net_port | string }}"
-      - "{{ mongodb_bootstrap_scripts_dir }}/replica-primary.js"
+      - "{{ _mongodb_bootstrap_scripts_dir }}/replica-primary.js"
   environment: *mongodb_bootstrap_environment
-  register: mongodb_replica_set_primary
+  register: _mongodb_replica_set_primary
   changed_when: false
   retries: 30
   delay: 2
-  until: mongodb_replica_set_primary.rc == 0
+  until: _mongodb_replica_set_primary.rc == 0
   no_log: "{{ mongodb_bootstrap_no_log }}"
   when: mongodb_replica_set_initiate | bool
 
@@ -110,9 +110,9 @@
       - "{{ mongodb_bootstrap_host }}"
       - --port
       - "{{ mongodb_net_port | string }}"
-      - "{{ mongodb_bootstrap_scripts_dir }}/auth-health.js"
+      - "{{ _mongodb_bootstrap_scripts_dir }}/auth-health.js"
   environment: *mongodb_bootstrap_environment
-  register: mongodb_admin_authentication
+  register: _mongodb_admin_authentication
   changed_when: false
   failed_when: false
   no_log: "{{ mongodb_bootstrap_no_log }}"
@@ -127,13 +127,13 @@
       - "{{ mongodb_bootstrap_host }}"
       - --port
       - "{{ mongodb_net_port | string }}"
-      - "{{ mongodb_bootstrap_scripts_dir }}/admin-create.js"
+      - "{{ _mongodb_bootstrap_scripts_dir }}/admin-create.js"
   environment: *mongodb_bootstrap_environment
   changed_when: true
   no_log: "{{ mongodb_bootstrap_no_log }}"
   when:
     - mongodb_security_authorization | bool
-    - mongodb_admin_authentication.rc != 0
+    - _mongodb_admin_authentication.rc != 0
 
 - name: Verify MongoDB administrative authentication
   ansible.builtin.command:
@@ -144,7 +144,7 @@
       - "{{ mongodb_bootstrap_host }}"
       - --port
       - "{{ mongodb_net_port | string }}"
-      - "{{ mongodb_bootstrap_scripts_dir }}/auth-health.js"
+      - "{{ _mongodb_bootstrap_scripts_dir }}/auth-health.js"
   environment: *mongodb_bootstrap_environment
   changed_when: false
   no_log: "{{ mongodb_bootstrap_no_log }}"
