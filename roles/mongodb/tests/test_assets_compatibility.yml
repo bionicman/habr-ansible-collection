@@ -1,0 +1,21 @@
+---
+- name: Test the MongoDB assets compatibility entry point
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Run the legacy role with a database declaration
+      ansible.builtin.include_role:
+        name: mongodb_assets
+      vars:
+        mongodb_assets:  # noqa var-naming[no-role-prefix]
+          - database: application
+            state: present
+            users: []
+
+    - name: Verify the wrapper skips server and Python package setup
+      ansible.builtin.assert:
+        that:
+          - _mongodb_server_binary is not defined
+          - _mongodb_pymongo_probe is not defined
+        quiet: true
