@@ -13,7 +13,7 @@
     login_database: "{{ mongodb_assets_login_database }}"
     login_user: "{{ mongodb_assets_login_user }}"
     login_password: "{{ mongodb_assets_login_password }}"
-    strict_compatibility: true
+    strict_compatibility: "{{ _mongodb_pymongo_probe.stdout is version('4.0', '>=') }}"
   loop: "{{ mongodb_assets | subelements('users') }}"
   loop_control:
     label: "{{ item.1.name }}@{{ item.0.database }}"

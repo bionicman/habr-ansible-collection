@@ -49,6 +49,11 @@ Both entry points use the same validated database-to-user list and the same
 PyMongo dependency setup. The compatibility role enters only the application
 user tasks.
 
+PyMongo 3.11 added direct connections and is the role's minimum. The role
+relaxes the upstream user module's version check for PyMongo 3.x after
+checking its own minimum. Test the Ubuntu 22.04 and 24.04 packages when
+changing how user tasks connect or reconcile users.
+
 Probe the configured endpoint with a direct `hello` before reconciling users.
 Use a direct connection for `mongodb_user` as well. If the member steps down
 between the probe and the write, MongoDB rejects the write and the run can be

@@ -167,11 +167,12 @@ settings:
 | `mongodb_assets_replica_set` | `mongodb_replica_set_name` |
 
 `mongodb_assets_replica_set` checks the endpoint's replica-set name.
-Bootstrap and application user management require PyMongo 4 or newer in
+Bootstrap and application user management require PyMongo 3.11 or newer in
 Ansible's target Python. `mongodb_assets_python_packages` defaults to
-`[python3-pymongo]`. On Ubuntu releases whose package ships an older PyMongo,
-install PyMongo 4 in the target Ansible interpreter and set this list to
-empty.
+`[python3-pymongo]`, including on Ubuntu 22.04 and 24.04 with PyMongo 3.11.
+The role accepts those packages and uses strict module compatibility checks
+with PyMongo 4 and newer. Set the package list to empty if the target
+interpreter already has a compatible PyMongo installation.
 Server-only operation without bootstrap or application users skips the Python
 driver setup.
 

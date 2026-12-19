@@ -88,7 +88,7 @@ _mongodb_assets_restriction_fields:
   - clientSource
   - serverAddress
 
-_mongodb_assets_min_pymongo_version: "4.0"
+_mongodb_assets_min_pymongo_version: "3.11"
 
 _mongodb_assets_hello: |
   import sys
