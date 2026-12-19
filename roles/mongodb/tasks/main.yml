@@ -33,7 +33,7 @@
       - show
       - "{{ item }}"
   loop: "{{ mongodb_packages }}"
-  register: mongodb_package_availability
+  register: _mongodb_package_availability
   changed_when: false
   failed_when: false
   check_mode: false
@@ -50,7 +50,7 @@
   changed_when: true
   when:
     - ansible_check_mode
-    - mongodb_package_availability.results | selectattr('rc', 'ne', 0) | list | length > 0
+    - _mongodb_package_availability.results | selectattr('rc', 'ne', 0) | list | length > 0
   tags:
     - mongodb
     - mongodb_packages
@@ -63,7 +63,7 @@
     cache_valid_time: 3600
   when: >-
     not ansible_check_mode
-    or mongodb_package_availability.results
+    or _mongodb_package_availability.results
        | selectattr('rc', 'ne', 0)
        | list
        | length == 0
@@ -74,7 +74,7 @@
 - name: Inspect MongoDB server binary
   ansible.builtin.stat:
     path: /usr/bin/mongod
-  register: mongodb_server_binary
+  register: _mongodb_server_binary
   tags:
     - mongodb
     - mongodb_packages
@@ -83,7 +83,7 @@
 - name: Require MongoDB server binary after package installation
   ansible.builtin.assert:
     that:
-      - mongodb_server_binary.stat.exists
+      - _mongodb_server_binary.stat.exists
     fail_msg: >-
       MongoDB packages did not provide /usr/bin/mongod. Check the selected
       repository suite, version, architecture, and package list.
@@ -126,7 +126,7 @@
           )
       }}
   when:
-    - mongodb_server_binary.stat.exists
+    - _mongodb_server_binary.stat.exists
     - mongodb_tcmalloc_rseq_workaround is not none
   tags:
     - mongodb
@@ -142,7 +142,7 @@
         - mongodb
         - mongodb_config
         - mongodb_security
-  when: mongodb_server_binary.stat.exists
+  when: _mongodb_server_binary.stat.exists
   tags:
     - mongodb
     - mongodb_config
@@ -153,7 +153,7 @@
     name: "{{ mongodb_service_name }}"
     enabled: "{{ mongodb_service_enabled }}"
     state: "{{ mongodb_service_state }}"
-  when: mongodb_server_binary.stat.exists
+  when: _mongodb_server_binary.stat.exists
   tags:
     - mongodb
     - mongodb_packages
@@ -174,7 +174,7 @@
         - mongodb_replica_set
         - mongodb_security
   when:
-    - mongodb_server_binary.stat.exists
+    - _mongodb_server_binary.stat.exists
     - mongodb_service_state == 'started'
     - not ansible_check_mode
     - mongodb_replica_set_initiate | bool or mongodb_security_authorization | bool

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [3.15.0] - 2026-12-19
+
+### Added
+- `mongodb`: Support MongoDB 9.0 packages on Ubuntu Jammy, Noble, and Resolute.
+
 ## [3.14.0] - 2026-12-18
 
 ### Added
