@@ -37,3 +37,19 @@ The order is therefore fixed:
 If authentication fails on a deployment that already has users, first-user
 creation also fails closed. Do not add password rotation semantics without an
 explicit contract and tests for existing authenticated deployments.
+
+## Application user management
+
+Both entry points use the same validated database-to-user list and the same
+PyMongo dependency setup. The compatibility role enters only the application
+user tasks.
+
+Probe the configured endpoint with a direct `hello` before reconciling users.
+Use a direct connection for `mongodb_user` as well. If the member steps down
+between the probe and the write, MongoDB rejects the write and the run can be
+retried. Reject a mismatched replica-set name before user management.
+Keep the probe readable in check mode and redact tasks that handle credentials.
+
+Only the bootstrap path needs raw MongoDB commands for authenticated
+initialization and the first-user localhost exception. Application user
+changes use `community.mongodb.mongodb_user`.

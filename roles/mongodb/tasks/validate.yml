@@ -1,20 +1,20 @@
 ---
 - name: Resolve MongoDB platform values
   ansible.builtin.set_fact:
-    mongodb_repository_suite_effective: >-
+    _mongodb_repository_suite_effective: >-
       {{ mongodb_repository_suite | default(ansible_facts['distribution_release'], true) }}
-    mongodb_architecture_effective: >-
-      {{ mongodb_architecture_map.get(ansible_facts['architecture'], '') }}
-    mongodb_kernel_version: "{{ ansible_facts['kernel'].split('-') | first }}"
+    _mongodb_architecture_effective: >-
+      {{ _mongodb_architecture_map.get(ansible_facts['architecture'], '') }}
+    _mongodb_kernel_version: "{{ ansible_facts['kernel'].split('-') | first }}"
 
 - name: Validate MongoDB base contract
   ansible.builtin.assert:
     that:
       - ansible_facts['distribution'] == 'Ubuntu'
       - ansible_facts['distribution_release'] in ['focal', 'jammy', 'noble', 'resolute']
-      - mongodb_version in mongodb_repository_matrix
+      - mongodb_version in _mongodb_repository_matrix
       - mongodb_platform_policy in ['upstream', 'repository']
-      - mongodb_architecture_effective | length > 0
+      - _mongodb_architecture_effective | length > 0
       - mongodb_packages is sequence
       - mongodb_packages is not string
       - mongodb_packages | length > 0
@@ -49,16 +49,16 @@
 - name: Validate MongoDB repository availability
   ansible.builtin.assert:
     that:
-      - mongodb_repository_suite_effective in mongodb_repository_matrix[mongodb_version]
+      - _mongodb_repository_suite_effective in _mongodb_repository_matrix[mongodb_version]
     fail_msg: >-
       The official MongoDB APT repository does not publish MongoDB
-      {{ mongodb_version }} for suite {{ mongodb_repository_suite_effective }}.
+      {{ mongodb_version }} for suite {{ _mongodb_repository_suite_effective }}.
 
 - name: Validate upstream-certified MongoDB platform
   ansible.builtin.assert:
     that:
-      - mongodb_repository_suite_effective == ansible_facts['distribution_release']
-      - ansible_facts['distribution_release'] in mongodb_upstream_platform_matrix[mongodb_version]
+      - _mongodb_repository_suite_effective == ansible_facts['distribution_release']
+      - ansible_facts['distribution_release'] in _mongodb_upstream_platform_matrix[mongodb_version]
     fail_msg: >-
       MongoDB {{ mongodb_version }} on Ubuntu
       {{ ansible_facts['distribution_release'] }} is not in MongoDB's published
@@ -73,8 +73,8 @@
         not (
           mongodb_version is version('8.0', '>=')
           and mongodb_version is version('9.0', '<')
-          and mongodb_kernel_version is version('6.19', '>=')
-          and mongodb_kernel_version is version('7.0.14', '<')
+          and _mongodb_kernel_version is version('6.19', '>=')
+          and _mongodb_kernel_version is version('7.0.14', '<')
         )
         or (
           mongodb_version is version('8.2', '>=')

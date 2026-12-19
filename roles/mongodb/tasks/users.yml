@@ -1,0 +1,20 @@
+---
+- name: Manage MongoDB application users
+  community.mongodb.mongodb_user:
+    database: "{{ item.0.database }}"
+    name: "{{ item.1.name }}"
+    state: "{{ item.1.state }}"
+    password: "{{ item.1.password | default(omit) }}"
+    roles: "{{ item.1.roles | default(omit) }}"
+    update_password: "{{ item.1.update_password | default('on_create') }}"
+    authentication_restrictions: "{{ item.1.authentication_restrictions | default([]) }}"
+    login_host: "{{ mongodb_assets_login_host }}"
+    login_port: "{{ mongodb_assets_login_port }}"
+    login_database: "{{ mongodb_assets_login_database }}"
+    login_user: "{{ mongodb_assets_login_user }}"
+    login_password: "{{ mongodb_assets_login_password }}"
+    strict_compatibility: true
+  loop: "{{ mongodb_assets | subelements('users') }}"
+  loop_control:
+    label: "{{ item.1.name }}@{{ item.0.database }}"
+  no_log: true

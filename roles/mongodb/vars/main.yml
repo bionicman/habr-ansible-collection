@@ -1,5 +1,5 @@
 ---
-mongodb_repository_matrix:
+_mongodb_repository_matrix:
   "7.0":
     - focal
     - jammy
@@ -20,7 +20,7 @@ mongodb_repository_matrix:
     - noble
     - resolute
 
-mongodb_upstream_platform_matrix:
+_mongodb_upstream_platform_matrix:
   "7.0":
     - focal
     - jammy
@@ -41,18 +41,18 @@ mongodb_upstream_platform_matrix:
     - noble
     - resolute
 
-mongodb_repository_key_version_map:
+_mongodb_repository_key_version_map:
   "7.0": "7.0"
   "8.0": "8.0"
   "8.2": "8.0"
   "8.3": "8.0"
   "9.0": "9"
 
-mongodb_architecture_map:
+_mongodb_architecture_map:
   x86_64: amd64
   aarch64: arm64
 
-mongodb_config_base:
+_mongodb_config_base:
   storage:
     dbPath: "{{ mongodb_storage_db_path }}"
   systemLog:
@@ -65,4 +65,105 @@ mongodb_config_base:
   processManagement:
     timeZoneInfo: "{{ mongodb_process_management_time_zone_info }}"
 
-mongodb_bootstrap_scripts_dir: /usr/local/libexec/habr-mongodb
+_mongodb_bootstrap_scripts_dir: /usr/local/libexec/habr-mongodb
+
+_mongodb_assets_database_fields:
+  - database
+  - state
+  - users
+
+_mongodb_assets_user_fields:
+  - name
+  - state
+  - password
+  - roles
+  - update_password
+  - authentication_restrictions
+
+_mongodb_assets_role_fields:
+  - role
+  - db
+
+_mongodb_assets_restriction_fields:
+  - clientSource
+  - serverAddress
+
+_mongodb_assets_min_pymongo_version: "4.0"
+
+_mongodb_assets_hello: |
+  import sys
+  from pymongo import MongoClient
+
+  host, port, expected_set = sys.argv[1:]
+  with MongoClient(host, int(port), directConnection=True, serverSelectionTimeoutMS=5000) as client:
+      hello = client.admin.command("hello")
+  if hello.get("msg") == "isdbgrid":
+      sys.exit("MongoDB application user management requires a mongod endpoint")
+  if expected_set and hello.get("setName") != expected_set:
+      sys.exit("MongoDB endpoint is not a member of the configured replica set")
+  print("writable" if hello.get("isWritablePrimary") else "secondary")
+
+_mongodb_bootstrap: |
+  import json
+  import os
+  import sys
+  from time import sleep
+
+  from pymongo import MongoClient
+  from pymongo.errors import OperationFailure
+
+  host, port, set_name, member, initiate, authorize = sys.argv[1:]
+  authorize = authorize == "1"
+  database = os.environ["MONGODB_ADMIN_DATABASE"]
+  user = os.environ["MONGODB_ADMIN_USER"]
+  password = os.environ["MONGODB_ADMIN_PASSWORD"]
+  options = {"directConnection": True, "serverSelectionTimeoutMS": 5000}
+  changed = False
+
+  def authenticated(client):
+      try:
+          client.admin.command("ping")
+      except OperationFailure as error:
+          if error.code == 18:
+              return False
+          raise
+      return True
+
+  def admin_client():
+      return MongoClient(host, int(port), username=user or None, password=password or None,
+                         authSource=database, connect=False, **options)
+
+  with MongoClient(host, int(port), **options) as local, admin_client() as administrator:
+      hello = local.admin.command("hello")
+      if hello.get("msg") == "isdbgrid":
+          sys.exit("MongoDB bootstrap requires a mongod endpoint")
+
+      if initiate == "1" and hello.get("isreplicaset") and not hello.get("setName"):
+          client = administrator if user and password and authenticated(administrator) else local
+          try:
+              client.admin.command("replSetInitiate", {
+                  "_id": set_name, "members": [{"_id": 0, "host": member}],
+              })
+              changed = True
+          except OperationFailure as error:
+              if error.code != 23:  # AlreadyInitialized
+                  raise
+          for _ in range(30):
+              hello = local.admin.command("hello")
+              if hello.get("isWritablePrimary"):
+                  break
+              sleep(2)
+          else:
+              sys.exit("The bootstrapped replica set did not elect a primary")
+
+      if set_name and hello.get("setName") != set_name:
+          sys.exit("MongoDB endpoint is not a member of the configured replica set")
+      if authorize and hello.get("isWritablePrimary") and not authenticated(administrator):
+          local[database].command("createUser", user, pwd=password,
+                                  roles=json.loads(os.environ["MONGODB_ADMIN_ROLES"]))
+          with admin_client() as verification:
+              if not authenticated(verification):
+                  sys.exit("Unable to authenticate the bootstrapped MongoDB administrator")
+          changed = True
+
+  print("changed" if changed else "ok")

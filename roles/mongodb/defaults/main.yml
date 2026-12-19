@@ -6,7 +6,7 @@ mongodb_repository_manage: true
 mongodb_repository_name: mongodb-org
 mongodb_repository_url: https://repo.mongodb.org/apt/ubuntu
 mongodb_repository_key_url: >-
-  https://pgp.mongodb.com/server-{{ mongodb_repository_key_version_map[mongodb_version] }}.asc
+  https://pgp.mongodb.com/server-{{ _mongodb_repository_key_version_map[mongodb_version] }}.asc
 mongodb_repository_suite: ""
 
 mongodb_packages:
@@ -49,3 +49,13 @@ mongodb_admin_roles:
 
 mongodb_bootstrap_host: 127.0.0.1
 mongodb_bootstrap_no_log: true
+
+mongodb_assets: []
+mongodb_assets_python_packages:
+  - python3-pymongo
+mongodb_assets_login_host: "{{ mongodb_bootstrap_host }}"
+mongodb_assets_login_port: "{{ mongodb_net_port }}"
+mongodb_assets_login_database: "{{ mongodb_admin_database }}"
+mongodb_assets_login_user: "{{ mongodb_admin_user }}"
+mongodb_assets_login_password: "{{ mongodb_admin_password }}"
+mongodb_assets_replica_set: "{{ mongodb_replica_set_name }}"

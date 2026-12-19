@@ -11,6 +11,5 @@
     - name: Verify no users require dependency preparation
       ansible.builtin.assert:
         that:
-          - __mongodb_assets_users | length == 0
-          - mongodb_assets_pymongo_probe is not defined
+          - _mongodb_pymongo_probe is not defined
         quiet: true

@@ -11,10 +11,10 @@
     apt_repo_config:
       name: "{{ mongodb_repository_name }}"
       url: "{{ mongodb_repository_url }}"
-      suite: "{{ mongodb_repository_suite_effective }}/mongodb-org/{{ mongodb_version }}"
+      suite: "{{ _mongodb_repository_suite_effective }}/mongodb-org/{{ mongodb_version }}"
       components:
         - multiverse
-      arch: "{{ mongodb_architecture_effective }}"
+      arch: "{{ _mongodb_architecture_effective }}"
       key_url: "{{ mongodb_repository_key_url }}"
       state: present
   tags:

@@ -28,15 +28,6 @@
               - name: retired-worker
                 state: absent
 
-    - name: Verify nested users are flattened with their database identity
-      ansible.builtin.assert:
-        that:
-          - __mongodb_assets_users | length == 2
-          - __mongodb_assets_users[0].database == 'application'
-          - __mongodb_assets_users[0].roles[0].role == 'readWrite'
-          - __mongodb_assets_users[1].state == 'absent'
-        quiet: true
-
     - name: Initialize duplicate rejection result
       ansible.builtin.set_fact:
         mongodb_assets_duplicate_rejected: false

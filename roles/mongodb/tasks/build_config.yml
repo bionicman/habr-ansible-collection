@@ -1,15 +1,15 @@
 ---
 - name: Build MongoDB base configuration
   ansible.builtin.set_fact:
-    mongodb_config_effective: >-
-      {{ mongodb_config_base | combine(mongodb_config_overrides, recursive=true) }}
+    _mongodb_config_effective: >-
+      {{ _mongodb_config_base | combine(mongodb_config_overrides, recursive=true) }}
   no_log: "{{ mongodb_config_no_log }}"
 
 - name: Add MongoDB replica set configuration
   ansible.builtin.set_fact:
-    mongodb_config_effective: >-
+    _mongodb_config_effective: >-
       {{
-        mongodb_config_effective
+        _mongodb_config_effective
         | combine(
             {'replication': {'replSetName': mongodb_replica_set_name}},
             recursive=true
@@ -20,9 +20,9 @@
 
 - name: Add MongoDB authorization configuration
   ansible.builtin.set_fact:
-    mongodb_config_effective: >-
+    _mongodb_config_effective: >-
       {{
-        mongodb_config_effective
+        _mongodb_config_effective
         | combine(
             {
               'security': {
@@ -40,9 +40,9 @@
 
 - name: Add standalone MongoDB authorization configuration
   ansible.builtin.set_fact:
-    mongodb_config_effective: >-
+    _mongodb_config_effective: >-
       {{
-        mongodb_config_effective
+        _mongodb_config_effective
         | combine({'security': {'authorization': 'enabled'}}, recursive=true)
       }}
   no_log: "{{ mongodb_config_no_log }}"

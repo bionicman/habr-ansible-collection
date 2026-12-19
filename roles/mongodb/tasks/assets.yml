@@ -1,0 +1,15 @@
+---
+- name: Validate MongoDB application users
+  ansible.builtin.import_tasks: validate_assets.yml
+  tags:
+    - mongodb_assets
+    - mongodb_assets_packages
+    - mongodb_assets_users
+
+- name: Prepare MongoDB application user management
+  ansible.builtin.include_tasks: manage_assets.yml
+  when: mongodb_assets | subelements('users') | length > 0
+  tags:
+    - mongodb_assets
+    - mongodb_assets_packages
+    - mongodb_assets_users
