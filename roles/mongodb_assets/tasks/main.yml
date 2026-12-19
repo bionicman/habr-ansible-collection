@@ -1,7 +1,7 @@
 ---
 - name: Manage MongoDB application users
   ansible.builtin.include_role:
-    name: habr.linuxhost.mongodb
+    name: mongodb
     tasks_from: assets
     apply:
       tags:
