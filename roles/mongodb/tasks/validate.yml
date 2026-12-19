@@ -120,21 +120,26 @@
       supported by this bootstrap contract.
   when: mongodb_replica_set_initiate | bool
 
-- name: Validate MongoDB authorization contract
+- name: Require a managed keyfile for replica-set authorization
+  ansible.builtin.assert:
+    that: mongodb_security_keyfile_state == 'present'
+    fail_msg: Replica-set authorization requires an explicitly managed shared keyfile.
+  when:
+    - mongodb_security_authorization | bool
+    - mongodb_replica_set_name | length > 0
+
+- name: Validate initial MongoDB administrator contract
   ansible.builtin.assert:
     that:
+      - mongodb_security_authorization | bool
       - mongodb_admin_database | length > 0
       - mongodb_admin_user | length > 0
       - mongodb_admin_password | length > 0
       - mongodb_admin_roles is sequence
       - mongodb_admin_roles is not string
       - mongodb_admin_roles | length > 0
-      - >-
-        mongodb_replica_set_name | length == 0
-        or mongodb_security_keyfile_state == 'present'
     fail_msg: >-
-      Authorization requires an administrative database/user/password and
-      roles. Replica sets additionally require an explicitly managed keyfile
-      shared by every member.
-  no_log: "{{ mongodb_bootstrap_no_log }}"
-  when: mongodb_security_authorization | bool
+      First administrator bootstrap requires authorization and an administrative
+      database, user, password, and role list.
+  no_log: true
+  when: mongodb_admin_bootstrap | bool

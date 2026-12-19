@@ -1,27 +1,36 @@
 ---
-- name: Wait for the local MongoDB listener
-  ansible.builtin.wait_for:
-    host: "{{ mongodb_bootstrap_host }}"
-    port: "{{ mongodb_net_port }}"
-    timeout: 30
+- name: Prepare and bootstrap a running MongoDB endpoint
+  when:
+    - mongodb_replica_set_initiate | bool or mongodb_admin_bootstrap | bool
+    - mongodb_service_state == 'started'
+    - not ansible_check_mode
+  block:
+    - name: Prepare PyMongo for MongoDB bootstrap
+      ansible.builtin.import_tasks: pymongo.yml
 
-- name: Bootstrap MongoDB through the local listener
-  ansible.builtin.command:
-    argv:
-      - "{{ ansible_facts['python']['executable'] }}"
-      - -c
-      - "{{ _mongodb_bootstrap }}"
-      - "{{ mongodb_bootstrap_host }}"
-      - "{{ mongodb_net_port | string }}"
-      - "{{ mongodb_replica_set_name }}"
-      - "{{ mongodb_replica_set_member }}"
-      - "{{ '1' if mongodb_replica_set_initiate | bool else '0' }}"
-      - "{{ '1' if mongodb_security_authorization | bool else '0' }}"
-  environment:
-    MONGODB_ADMIN_DATABASE: "{{ mongodb_admin_database }}"
-    MONGODB_ADMIN_USER: "{{ mongodb_admin_user }}"
-    MONGODB_ADMIN_PASSWORD: "{{ mongodb_admin_password }}"
-    MONGODB_ADMIN_ROLES: "{{ mongodb_admin_roles | to_json }}"
-  register: _mongodb_bootstrap_result
-  changed_when: _mongodb_bootstrap_result.stdout == 'changed'
-  no_log: true
+    - name: Wait for the local MongoDB listener
+      ansible.builtin.wait_for:
+        host: "{{ mongodb_bootstrap_host }}"
+        port: "{{ mongodb_net_port }}"
+        timeout: 30
+
+    - name: Bootstrap MongoDB through the local listener
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_facts['python']['executable'] }}"
+          - -c
+          - "{{ _mongodb_bootstrap }}"
+          - "{{ mongodb_bootstrap_host }}"
+          - "{{ mongodb_net_port | string }}"
+          - "{{ mongodb_replica_set_name }}"
+          - "{{ mongodb_replica_set_member }}"
+          - "{{ '1' if mongodb_replica_set_initiate | bool else '0' }}"
+          - "{{ '1' if mongodb_admin_bootstrap | bool else '0' }}"
+      environment:
+        MONGODB_ADMIN_DATABASE: "{{ mongodb_admin_database }}"
+        MONGODB_ADMIN_USER: "{{ mongodb_admin_user }}"
+        MONGODB_ADMIN_PASSWORD: "{{ mongodb_admin_password }}"
+        MONGODB_ADMIN_ROLES: "{{ mongodb_admin_roles | to_json }}"
+      register: _mongodb_bootstrap_result
+      changed_when: _mongodb_bootstrap_result.stdout == 'changed'
+      no_log: true

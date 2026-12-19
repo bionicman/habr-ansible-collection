@@ -40,6 +40,7 @@ mongodb_security_keyfile_path: /etc/mongodb-keyfile
 mongodb_security_keyfile_state: unmanaged
 mongodb_security_keyfile_content: ""
 
+mongodb_admin_bootstrap: false
 mongodb_admin_database: admin
 mongodb_admin_user: ""
 mongodb_admin_password: ""

@@ -1,0 +1,31 @@
+---
+- name: Test MongoDB authorization without bootstrap
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mongodb_config_manage: true
+    mongodb_security_authorization: true
+    ansible_facts:
+      distribution: Ubuntu
+      distribution_release: resolute
+      architecture: aarch64
+      kernel: 7.0.0-48-generic
+    mongodb_version: "9.0"
+  tasks:
+    - name: Validate authorization without bootstrap credentials
+      ansible.builtin.include_role:
+        name: mongodb
+        tasks_from: validate
+
+    - name: Exercise bootstrap with authorization alone
+      ansible.builtin.include_role:
+        name: mongodb
+        tasks_from: bootstrap
+
+    - name: Verify authorization did not prepare PyMongo or run bootstrap
+      ansible.builtin.assert:
+        that:
+          - _mongodb_pymongo_probe is skipped
+          - _mongodb_bootstrap_result is skipped
+        quiet: true

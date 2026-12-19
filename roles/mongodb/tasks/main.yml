@@ -1,12 +1,16 @@
 ---
 - name: Validate MongoDB role configuration
-  ansible.builtin.include_tasks:
-    file: validate.yml
-    apply:
-      tags:
-        - mongodb
+  ansible.builtin.import_tasks: validate.yml
   tags:
     - mongodb
+    - mongodb_repository
+    - mongodb_packages
+    - mongodb_config
+    - mongodb_security
+    - mongodb_bootstrap
+    - mongodb_replica_set
+    - systemd
+    - systemd-unit
 
 - name: Validate MongoDB application users
   ansible.builtin.include_tasks:
@@ -95,6 +99,9 @@
     - mongodb
     - mongodb_packages
     - mongodb_config
+    - mongodb_security
+    - systemd
+    - systemd-unit
     - mongodb_assets
     - mongodb_assets_packages
     - mongodb_assets_users
@@ -184,41 +191,12 @@
     - mongodb_config
     - mongodb_security
 
-- name: Prepare PyMongo for MongoDB bootstrap
-  ansible.builtin.include_tasks:
-    file: pymongo.yml
-    apply:
-      tags:
-        - mongodb
-        - mongodb_replica_set
-        - mongodb_security
-  when:
-    - _mongodb_server_binary.stat.exists | default(false)
-    - mongodb_service_state == 'started'
-    - not ansible_check_mode
-    - mongodb_replica_set_initiate | bool or mongodb_security_authorization | bool
+- name: Bootstrap MongoDB topology and authentication when requested
+  ansible.builtin.import_tasks: bootstrap.yml
   tags:
     - mongodb
+    - mongodb_bootstrap
     - mongodb_replica_set
-    - mongodb_security
-
-- name: Bootstrap MongoDB topology and authentication
-  ansible.builtin.include_tasks:
-    file: bootstrap.yml
-    apply:
-      tags:
-        - mongodb
-        - mongodb_replica_set
-        - mongodb_security
-  when:
-    - _mongodb_pymongo_probe.rc | default(1) == 0
-    - mongodb_service_state == 'started'
-    - not ansible_check_mode
-    - mongodb_replica_set_initiate | bool or mongodb_security_authorization | bool
-  tags:
-    - mongodb
-    - mongodb_replica_set
-    - mongodb_security
 
 - name: Manage MongoDB application users
   ansible.builtin.include_tasks:
@@ -228,7 +206,7 @@
         - mongodb
         - mongodb_assets
   when:
-    - _mongodb_server_binary.stat.exists | default(false)
+    - not ansible_check_mode or _mongodb_server_binary.stat.exists
     - mongodb_service_state == 'started'
     - mongodb_assets | subelements('users') | length > 0
   tags:
@@ -243,5 +221,3 @@
     state: absent
   tags:
     - mongodb
-    - mongodb_replica_set
-    - mongodb_security

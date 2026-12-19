@@ -118,6 +118,7 @@ mongodb_config_manage: true
 mongodb_security_authorization: true
 mongodb_security_keyfile_state: present
 mongodb_security_keyfile_content: "{{ vault_mongodb_keyfile }}"
+mongodb_admin_bootstrap: true
 mongodb_admin_user: ansible-admin
 mongodb_admin_password: "{{ vault_mongodb_admin_password }}"
 mongodb_admin_roles:
@@ -125,10 +126,18 @@ mongodb_admin_roles:
     db: admin
 ```
 
-On a new deployment, the role starts `mongod` with keyfile access control,
-initiates the replica set through MongoDB's localhost exception, waits for a
-primary, and creates the first administrator. Subsequent runs authenticate and
-verify health without recreating or rotating the administrator.
+`mongodb_replica_set_initiate: true` explicitly requests one-member replica
+initialization. `mongodb_admin_bootstrap: true` explicitly requests creation
+of the first administrator. Both default to `false`. With both enabled,
+the role starts `mongod` with keyfile access control, initializes the replica
+set, waits for its primary, and creates the first administrator through the
+localhost exception. Repeating bootstrap verifies an existing administrator
+without rotating its password.
+
+Keep `mongodb_security_authorization: true` after provisioning. Clear the
+two bootstrap requests once the initial setup is complete. For an
+existing standalone server, request first-administrator bootstrap without
+setting the replica-set inputs.
 
 The keyfile must contain 6-1024 base64 characters. It is written as
 `mongodb:mongodb` with mode `0400`. Store both keyfile and password values in
@@ -141,8 +150,9 @@ Set `mongodb_assets` to the desired application accounts. The default empty
 list leaves application users unchanged. The role connects directly to the
 configured endpoint. It applies the user list on a writable standalone or
 replica-set primary and skips secondary members and arbiters. The same
-inventory can target every member of a replica set. If an election interrupts
-a write, rerun the play once a primary is available.
+inventory can target every member of a replica set. The play reports which
+endpoints skipped user management, including when a member reports no
+primary. Rerun after an election if user management did not complete.
 
 The user management inputs default to the server role's corresponding
 settings:
@@ -282,8 +292,9 @@ it can inspect database users.
 - `mongodb_repository`
 - `mongodb_packages`
 - `mongodb_config`
-- `mongodb_security`
-- `mongodb_replica_set`
+- `mongodb_security` applies MongoDB configuration and keyfile settings.
+- `mongodb_bootstrap` and `mongodb_replica_set` run the requested bootstrap
+  against an already-running server.
 - `mongodb_assets`
 - `mongodb_assets_packages`
 - `mongodb_assets_users`
@@ -306,6 +317,10 @@ remove the second role invocation. The compatibility role remains available
 for playbooks that manage users on an existing MongoDB server. Both entry
 points now require a writable endpoint for user management. Target all replica
 members, or a separately managed endpoint that tracks the primary.
+
+Existing provisioning playbooks that relied on `mongodb_security_authorization`
+to create the first administrator must add `mongodb_admin_bootstrap: true`
+to their initial provisioning run.
 
 The server role removes the former `/usr/local/libexec/habr-mongodb` bootstrap
 script directory. Bootstrap no longer requires `mongosh`.

@@ -101,7 +101,12 @@ _mongodb_assets_hello: |
       sys.exit("MongoDB application user management requires a mongod endpoint")
   if expected_set and hello.get("setName") != expected_set:
       sys.exit("MongoDB endpoint is not a member of the configured replica set")
-  print("writable" if hello.get("isWritablePrimary") else "secondary")
+  if hello.get("isWritablePrimary"):
+      print("writable")
+  elif hello.get("primary"):
+      print("another member is primary")
+  else:
+      print("no primary reported")
 
 _mongodb_bootstrap: |
   import json
@@ -112,8 +117,7 @@ _mongodb_bootstrap: |
   from pymongo import MongoClient
   from pymongo.errors import OperationFailure
 
-  host, port, set_name, member, initiate, authorize = sys.argv[1:]
-  authorize = authorize == "1"
+  host, port, set_name, member, initiate, create_admin = sys.argv[1:]
   database = os.environ["MONGODB_ADMIN_DATABASE"]
   user = os.environ["MONGODB_ADMIN_USER"]
   password = os.environ["MONGODB_ADMIN_PASSWORD"]
@@ -158,7 +162,7 @@ _mongodb_bootstrap: |
 
       if set_name and hello.get("setName") != set_name:
           sys.exit("MongoDB endpoint is not a member of the configured replica set")
-      if authorize and hello.get("isWritablePrimary") and not authenticated(administrator):
+      if create_admin == "1" and hello.get("isWritablePrimary") and not authenticated(administrator):
           local[database].command("createUser", user, pwd=password,
                                   roles=json.loads(os.environ["MONGODB_ADMIN_ROLES"]))
           with admin_client() as verification:
