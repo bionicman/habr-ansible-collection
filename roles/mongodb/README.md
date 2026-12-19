@@ -25,14 +25,14 @@ uses `server-9.asc`.
 | 9.0 | - | upstream | upstream | upstream |
 
 MongoDB 6.0 and older are excluded because they are end-of-life. MongoDB 9.0
-can use the native Resolute repository. The 8.3 Resolute index contains tools
-but no server packages, so the role requires an explicit Noble fallback for
-that series.
+has a native Resolute repository. The 8.3 Resolute repository publishes tools
+but no server packages. The documented 8.3 fallback uses Noble packages.
 
-MongoDB 8.0 and newer have an RSEQ incompatibility with TCMalloc per-CPU caches
-on Linux 6.19 through 7.0.13. The role fails before repository or package
-changes unless the explicit lower-performance fallback is enabled for
-MongoDB 8.2 or newer.
+MongoDB 8.x must not use TCMalloc per-CPU caches on Linux kernels from 6.19
+through 7.0.13 due to an upstream RSEQ incompatibility. The role fails before
+repository or package changes unless the explicit lower-performance fallback
+is enabled for MongoDB 8.2 or newer. For MongoDB 9.0 the server handles kernel
+compatibility at startup.
 
 Upstream references:
 
@@ -78,12 +78,15 @@ mongodb_config_overrides:
 
 ## Resolute
 
-Set `mongodb_version: "9.0"` for a native Resolute install. The default upstream
-policy uses the host's suite. For Ubuntu kernels reported as `7.0.0-*`, the
-role reads the upstream version in `/proc/version_signature` when available.
+Set `mongodb_version: "9.0"` for a native Resolute installation. MongoDB
+supports Resolute starting with 9.0.4.
 
-To use Noble MongoDB 8.3 packages on Resolute, set the repository and platform
-policy explicitly. The workaround below is required on affected kernels:
+MongoDB 8.3.8 Noble packages have been exercised on Resolute amd64 outside
+MongoDB's platform matrix. The affected Resolute
+kernel also requires keeping glibc's RSEQ registration enabled, which makes
+TCMalloc fall back from per-CPU to per-thread caches and can reduce performance.
+
+Enabling both deliberate compatibility boundaries requires:
 
 ```yaml
 mongodb_version: "8.3"
@@ -92,14 +95,12 @@ mongodb_repository_suite: noble
 mongodb_tcmalloc_rseq_workaround: true
 ```
 
-The role delegates a systemd drop-in with `GLIBC_TUNABLES=glibc.pthread.rseq=1`,
-which makes TCMalloc use per-thread caches. On fixed Ubuntu 7.0 kernels,
-MongoDB 8.0.37, 8.3.16, and 9.0.4 are the first releases in their series that
-recognize Ubuntu's upstream kernel signature. The role checks the installed
-version before removing its workaround on such a kernel.
-
-`null` leaves the drop-in unmanaged, `true` ensures it is present, and `false`
-explicitly removes this role's drop-in.
+The role delegates a systemd drop-in with
+`GLIBC_TUNABLES=glibc.pthread.rseq=1`. Remove the workaround after booting a
+kernel with the complete RSEQ fix and after MongoDB supports the distro's
+kernel version mapping. Cross-release suite substitution is never a default.
+The variable is tri-state: `null` leaves the drop-in unmanaged, `true` ensures
+it is present, and `false` explicitly removes this role's drop-in.
 
 ## Replica Set And Authorization
 

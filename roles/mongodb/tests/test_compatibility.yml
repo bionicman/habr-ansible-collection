@@ -136,7 +136,7 @@
         that:
           - "'explicit ownership' in mongodb_unmanaged_topology_failure"
 
-    - name: Accept a fixed Ubuntu kernel that reports 7.0.0
+    - name: Leave kernel compatibility to MongoDB 9.0 on Resolute
       ansible.builtin.include_role:
         name: mongodb
         tasks_from: validate
@@ -146,14 +146,8 @@
           distribution_release: resolute
           architecture: x86_64
           kernel: 7.0.0-48-generic
-        _mongodb_ubuntu_kernel_signature_path: "{{ playbook_dir }}/fixtures/version-signature-fixed"
         mongodb_version: "9.0"
         mongodb_tcmalloc_rseq_workaround: false
-
-    - name: Verify the upstream kernel version was selected
-      ansible.builtin.assert:
-        that:
-          - mongodb_kernel_version == '7.0.14'
 
     - name: Reset unsafe kernel rejection result
       ansible.builtin.set_fact:
@@ -170,8 +164,7 @@
               distribution: Ubuntu
               distribution_release: jammy
               architecture: x86_64
-              kernel: 7.0.0-48-generic
-            _mongodb_ubuntu_kernel_signature_path: "{{ playbook_dir }}/fixtures/version-signature-unsafe"
+              kernel: 7.0.0-27-generic
             mongodb_version: "8.3"
             mongodb_platform_policy: upstream
       rescue:
@@ -183,4 +176,3 @@
       ansible.builtin.assert:
         that:
           - "'incompatible with Linux kernels' in mongodb_unsafe_kernel_failure"
-          - "'upstream 7.0.13' in mongodb_unsafe_kernel_failure"
