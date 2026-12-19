@@ -1,6 +1,6 @@
 ---
 - name: Build effective MongoDB configuration
-  ansible.builtin.include_tasks: build_config.yml
+  ansible.builtin.import_tasks: build_config.yml
   when: mongodb_config_manage | bool
 
 - name: Deploy MongoDB replica set keyfile

@@ -6,7 +6,6 @@
       tags:
         - mongodb
         - mongodb_repository
-        - apt
   vars:
     apt_repo_config:
       name: "{{ mongodb_repository_name }}"
@@ -17,7 +16,3 @@
       arch: "{{ _mongodb_architecture_effective }}"
       key_url: "{{ mongodb_repository_key_url }}"
       state: present
-  tags:
-    - mongodb
-    - mongodb_repository
-    - apt

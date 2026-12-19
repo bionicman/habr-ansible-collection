@@ -1,73 +1,31 @@
 ---
-- name: Validate MongoDB role entries are mappings
+- name: Validate MongoDB role assignments
   ansible.builtin.assert:
     that:
-      - _mongodb_entry is mapping
-    fail_msg: Every MongoDB role assignment must be a mapping.
-    quiet: true
-  loop: "{{ _mongodb_database_user.1.roles | default([]) }}"
-  loop_control:
-    loop_var: _mongodb_entry
-    label: "{{ _mongodb_database_user.1.name }}@{{ item.0.database }} role"
-  no_log: true
-
-- name: Validate MongoDB role assignment contracts
-  ansible.builtin.assert:
-    that:
-      - _mongodb_entry.keys() | difference(_mongodb_assets_role_fields) | length == 0
-      - _mongodb_entry.role is defined
-      - _mongodb_entry.role is string
-      - _mongodb_entry.role | length > 0
-      - _mongodb_entry.db is defined
-      - _mongodb_entry.db is string
-      - _mongodb_entry.db | length > 0
+      - item is mapping
+      - item.keys() | difference(_mongodb_assets_role_fields) | length == 0
+      - item.role is defined and item.role is string and item.role | length > 0
+      - item.db is defined and item.db is string and item.db | length > 0
     fail_msg: Every MongoDB role assignment requires non-empty role and db fields.
     quiet: true
   loop: "{{ _mongodb_database_user.1.roles | default([]) }}"
-  loop_control:
-    loop_var: _mongodb_entry
-    label: "{{ _mongodb_database_user.1.name }}@{{ item.0.database }} role"
   no_log: true
 
-- name: Validate MongoDB authentication restriction entries are mappings
+- name: Validate MongoDB authentication restrictions
   ansible.builtin.assert:
     that:
-      - _mongodb_entry is mapping
-    fail_msg: Every MongoDB authentication restriction must be a mapping.
+      - item is mapping
+      - item.keys() | difference(_mongodb_assets_restriction_fields) | length == 0
+      - item | length > 0
+      - >-
+        item.clientSource is not defined
+        or (item.clientSource is sequence and item.clientSource is not string
+            and item.clientSource | length > 0 and item.clientSource | reject('string') | list | length == 0)
+      - >-
+        item.serverAddress is not defined
+        or (item.serverAddress is sequence and item.serverAddress is not string
+            and item.serverAddress | length > 0 and item.serverAddress | reject('string') | list | length == 0)
+    fail_msg: Authentication restrictions accept only non-empty clientSource and serverAddress string lists.
     quiet: true
   loop: "{{ _mongodb_database_user.1.authentication_restrictions | default([]) }}"
-  loop_control:
-    loop_var: _mongodb_entry
-    label: "{{ _mongodb_database_user.1.name }}@{{ item.0.database }} restriction"
-  no_log: true
-
-- name: Validate MongoDB authentication restriction contracts
-  ansible.builtin.assert:
-    that:
-      - _mongodb_entry.keys() | difference(_mongodb_assets_restriction_fields) | length == 0
-      - _mongodb_entry.keys() | length > 0
-      - >-
-        _mongodb_entry.clientSource is not defined
-        or (
-          _mongodb_entry.clientSource is sequence
-          and _mongodb_entry.clientSource is not string
-          and _mongodb_entry.clientSource | length > 0
-          and _mongodb_entry.clientSource | reject('string') | list | length == 0
-        )
-      - >-
-        _mongodb_entry.serverAddress is not defined
-        or (
-          _mongodb_entry.serverAddress is sequence
-          and _mongodb_entry.serverAddress is not string
-          and _mongodb_entry.serverAddress | length > 0
-          and _mongodb_entry.serverAddress | reject('string') | list | length == 0
-        )
-    fail_msg: >-
-      Authentication restrictions accept only non-empty clientSource and
-      serverAddress string lists.
-    quiet: true
-  loop: "{{ _mongodb_database_user.1.authentication_restrictions | default([]) }}"
-  loop_control:
-    loop_var: _mongodb_entry
-    label: "{{ _mongodb_database_user.1.name }}@{{ item.0.database }} restriction"
   no_log: true

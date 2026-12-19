@@ -1,0 +1,120 @@
+---
+- name: Configure the MongoDB repository
+  tags:
+    - mongodb_repository
+  block:
+    - name: Configure MongoDB repository
+      ansible.builtin.import_tasks: repository.yml
+      when: mongodb_repository_manage | bool
+
+    - name: Apply MongoDB repository cache update
+      ansible.builtin.meta: flush_handlers
+
+- name: Install MongoDB packages
+  tags:
+    - mongodb_packages
+  block:
+    - name: Check whether packages are available before the repository is applied
+      when: ansible_check_mode
+      block:
+        - name: Inspect MongoDB package availability
+          ansible.builtin.command:
+            argv:
+              - apt-cache
+              - show
+              - "{{ item }}"
+          loop: "{{ mongodb_packages }}"
+          register: _mongodb_package_availability
+          changed_when: false
+          failed_when: false
+          check_mode: false
+
+        - name: Report MongoDB packages pending repository materialization
+          ansible.builtin.debug:
+            msg: MongoDB packages will become available when the repository is applied.
+          changed_when: true
+          when: _mongodb_package_availability.results | selectattr('rc', 'ne', 0) | list | length > 0
+
+    - name: Install available MongoDB packages
+      ansible.builtin.apt:
+        name: "{{ mongodb_packages }}"
+        state: "{{ mongodb_package_state }}"
+        update_cache: true
+        cache_valid_time: 3600
+      when: >-
+        not ansible_check_mode
+        or _mongodb_package_availability.results | selectattr('rc', 'ne', 0) | list | length == 0
+
+- name: Inspect MongoDB server binary
+  ansible.builtin.stat:
+    path: /usr/bin/mongod
+  register: _mongodb_server_binary
+  tags:
+    - mongodb_packages
+    - mongodb_config
+    - mongodb_security
+    - systemd
+    - systemd-unit
+    - mongodb_assets
+    - mongodb_assets_packages
+    - mongodb_assets_users
+
+- name: Require MongoDB server binary after package installation
+  ansible.builtin.assert:
+    that: _mongodb_server_binary.stat.exists
+    fail_msg: >-
+      MongoDB packages did not provide /usr/bin/mongod. Check the selected
+      repository suite, version, architecture, and package list.
+  when: not ansible_check_mode
+  tags:
+    - mongodb_packages
+
+- name: Configure the installed MongoDB server
+  when: _mongodb_server_binary.stat.exists
+  block:
+    - name: Manage the MongoDB TCMalloc RSEQ systemd drop-in
+      ansible.builtin.include_role:
+        name: habr.linuxhost.systemd_unit
+        apply:
+          tags:
+            - mongodb
+            - mongodb_config
+            - systemd
+            - systemd-unit
+      vars:
+        systemd_unit_config:
+          name: "{{ mongodb_service_name }}.service"
+          drop_in: "{{ mongodb_tcmalloc_rseq_drop_in }}"
+          scope: system
+          state: "{{ 'present' if mongodb_tcmalloc_rseq_workaround else 'absent' }}"
+          restart_on_change: "{{ mongodb_service_state == 'started' }}"
+          source:
+            model:
+              Service:
+                Environment:
+                  - GLIBC_TUNABLES=glibc.pthread.rseq=1
+      when: mongodb_tcmalloc_rseq_workaround is not none
+      tags:
+        - mongodb_config
+        - systemd
+        - systemd-unit
+
+    - name: Manage MongoDB configuration
+      ansible.builtin.import_tasks: config.yml
+      tags:
+        - mongodb_config
+        - mongodb_security
+
+    - name: Ensure MongoDB service state
+      ansible.builtin.service:
+        name: "{{ mongodb_service_name }}"
+        enabled: "{{ mongodb_service_enabled }}"
+        state: "{{ mongodb_service_state }}"
+      tags:
+        - mongodb_packages
+
+- name: Apply MongoDB configuration handlers
+  ansible.builtin.meta: flush_handlers
+  tags:
+    - mongodb_config
+    - mongodb_security

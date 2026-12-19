@@ -6,40 +6,32 @@
     - mongodb_assets_packages
     - mongodb_assets_users
 
-- name: Inspect MongoDB write availability
-  ansible.builtin.command:
-    argv:
-      - "{{ ansible_facts['python']['executable'] }}"
-      - -c
-      - "{{ _mongodb_assets_hello }}"
-      - "{{ mongodb_assets_login_host }}"
-      - "{{ mongodb_assets_login_port | string }}"
-      - "{{ mongodb_assets_replica_set }}"
-  register: _mongodb_assets_topology
-  changed_when: false
-  check_mode: false
-  when: _mongodb_pymongo_probe is defined and _mongodb_pymongo_probe.rc == 0
+- name: Manage users when PyMongo is available
+  when: _mongodb_pymongo_probe.rc | default(1) == 0
   tags:
     - mongodb_assets
     - mongodb_assets_users
+  block:
+    - name: Inspect MongoDB write availability
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_facts['python']['executable'] }}"
+          - -c
+          - "{{ _mongodb_assets_hello }}"
+          - "{{ mongodb_assets_login_host }}"
+          - "{{ mongodb_assets_login_port | string }}"
+          - "{{ mongodb_assets_replica_set }}"
+      register: _mongodb_assets_topology
+      changed_when: false
+      check_mode: false
 
-- name: Report MongoDB application user management skipped on this member
-  ansible.builtin.debug:
-    msg: >-
-      MongoDB users were not reconciled at {{ mongodb_assets_login_host }}:{{ mongodb_assets_login_port }}
-      ({{ _mongodb_assets_topology.stdout }}). Run user management on the replica-set primary.
-  when:
-    - _mongodb_assets_topology.rc | default(1) == 0
-    - _mongodb_assets_topology.stdout != 'writable'
-  tags:
-    - mongodb_assets
-    - mongodb_assets_users
+    - name: Report MongoDB application user management skipped on this member
+      ansible.builtin.debug:
+        msg: >-
+          MongoDB users were not reconciled at {{ mongodb_assets_login_host }}:{{ mongodb_assets_login_port }}
+          ({{ _mongodb_assets_topology.stdout }}). Run user management on the replica-set primary.
+      when: _mongodb_assets_topology.stdout != 'writable'
 
-- name: Reconcile MongoDB application users on the writable endpoint
-  ansible.builtin.import_tasks: users.yml
-  when:
-    - _mongodb_assets_topology.rc | default(1) == 0
-    - _mongodb_assets_topology.stdout == 'writable'
-  tags:
-    - mongodb_assets
-    - mongodb_assets_users
+    - name: Reconcile MongoDB application users on the writable endpoint
+      ansible.builtin.import_tasks: users.yml
+      when: _mongodb_assets_topology.stdout == 'writable'
