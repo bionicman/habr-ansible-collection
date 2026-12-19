@@ -1,0 +1,74 @@
+---
+- name: Validate Deb822 source file settings
+  ansible.builtin.assert:
+    that:
+      - apt_repo_config.name is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+      - apt_repo_config.stanzas is sequence and apt_repo_config.stanzas is not string and apt_repo_config.stanzas is not mapping
+      - apt_repo_config.state | default(apt_repo_state) in ['present', 'absent']
+      - apt_repo_config.state | default(apt_repo_state) == 'absent' or apt_repo_config.stanzas | length > 0
+    fail_msg: Set a valid source name and a list of Deb822 stanzas. The list may be empty only when removing the file.
+
+- name: Validate Deb822 stanzas
+  ansible.builtin.assert:
+    that:
+      - apt_repo_stanza is mapping
+      - apt_repo_stanza.keys() | difference(apt_repo_stanza_fields) | length == 0
+      - apt_repo_stanza.uris is defined
+      - apt_repo_stanza.suites is defined
+      - apt_repo_stanza.uris | length > 0
+      - apt_repo_stanza.suites | length > 0
+      - (apt_repo_stanza.types | default(apt_repo_types) | length) > 0
+      - (apt_repo_stanza.types | default(apt_repo_types) | difference(['deb', 'deb-src']) | length) == 0
+      - apt_repo_stanza.signed_by is not defined or
+        (apt_repo_stanza.signed_by is string and apt_repo_stanza.signed_by is match('^/\\S+\\Z'))
+    fail_msg: >-
+      Deb822 stanzas require non-empty uris and suites, valid package types,
+      and an absolute keyring path when signed_by is provided.
+  loop: "{{ apt_repo_config.stanzas }}"
+  loop_control:
+    loop_var: apt_repo_stanza
+    index_var: apt_repo_stanza_index
+    label: "{{ apt_repo_stanza_index + 1 }}"
+  vars:
+    apt_repo_stanza_fields: [types, uris, suites, components, architectures, signed_by]
+  when: apt_repo_config.state | default(apt_repo_state) == 'present'
+
+- name: Validate Deb822 stanza list fields
+  ansible.builtin.assert:
+    that:
+      - apt_repo_stanza_list is sequence
+      - apt_repo_stanza_list is not string
+      - apt_repo_stanza_list is not mapping
+      - apt_repo_stanza_list | select('string') | list | length == apt_repo_stanza_list | length
+      - apt_repo_stanza_list | reject('match', '^\\S+\\Z') | list | length == 0
+    fail_msg: Deb822 list fields must contain individual non-empty strings without whitespace.
+  loop: >-
+    {{
+      (apt_repo_config.stanzas | map('dict2items') | flatten)
+      if apt_repo_config.state | default(apt_repo_state) == 'present' else []
+    }}
+  loop_control:
+    loop_var: apt_repo_stanza_field
+    label: "{{ apt_repo_stanza_field.key }}"
+  vars:
+    apt_repo_stanza_list: "{{ apt_repo_stanza_field.value }}"
+  when:
+    - apt_repo_config.state | default(apt_repo_state) == 'present'
+    - apt_repo_stanza_field.key != 'signed_by'
+
+- name: Write Deb822 source file
+  ansible.builtin.template:
+    src: repository.sources.j2
+    dest: "/etc/apt/sources.list.d/{{ apt_repo_config.name }}.sources"
+    owner: root
+    group: root
+    mode: '0644'
+  when: apt_repo_config.state | default(apt_repo_state) == 'present'
+  notify: Update apt cache
+
+- name: Remove Deb822 source file
+  ansible.builtin.file:
+    path: "/etc/apt/sources.list.d/{{ apt_repo_config.name }}.sources"
+    state: absent
+  when: apt_repo_config.state | default(apt_repo_state) == 'absent'
+  notify: Update apt cache

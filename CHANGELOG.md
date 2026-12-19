@@ -2,6 +2,45 @@
 
 ## [Unreleased]
 
+## [3.15.0] - 2026-12-19
+
+### Added
+- `mongodb`: Support MongoDB 9.0 packages on Ubuntu Jammy, Noble, and Resolute.
+
+## [3.14.0] - 2026-12-18
+
+### Added
+- `netplan`: Manage native and legacy Netplan configuration on Ubuntu Jammy, Noble, and Resolute. Back up the managed file and restore it if generation fails.
+
+## [3.13.0] - 2026-12-17
+
+### Added
+- `bird`: Install BIRD 3 from CZ.NIC and optionally deploy a validated configuration from native routing options.
+
+## [3.12.1] - 2026-12-17
+
+### Fixed
+- `squid`: Allow the standalone OpenSSL Squid package on Ubuntu Noble.
+
+## [3.12.0] - 2026-12-17
+
+### Added
+- `wireguard`: Manage WireGuard interfaces, peers, and explicit retirements through the packaged wg-quick units.
+
+### Fixed
+- `docker`: Allow check mode on fresh hosts with a configured `docker_users` list.
+
+## [3.11.0] - 2026-12-16
+
+### Added
+- `apt_repo`: Manage multiple Deb822 stanzas in one APT source file.
+- `ubuntu_apt_sources`: Manage Ubuntu 24.04 and 26.04 archive and security mirrors with checks for overlapping sources.
+
+## [3.10.0] - 2026-12-15
+
+### Added
+- `squid`: Manage native forward-proxy listeners, access rules, and prehashed proxy credentials on Ubuntu.
+
 ## [3.9.0] - 2026-12-06
 
 ### Added

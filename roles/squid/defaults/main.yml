@@ -1,0 +1,6 @@
+---
+squid_package: squid
+squid_configuration: null
+squid_proxy: null
+squid_auth_passwd: null
+squid_service_manage: true

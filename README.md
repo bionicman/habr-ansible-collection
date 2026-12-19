@@ -32,6 +32,7 @@ Detailed documentation for each role is available in its respective `roles/<name
 Some roles may also include a role-local `DEVELOPMENT.md` with internal design notes and contributor guidance for that specific role.
 
 - `apt_repo`: Helper role to manage APT repositories (supports legacy lists and deb822 sources).
+- `bird`: Installs BIRD 3, optionally renders its configuration, and manages the packaged systemd unit.
 - `clickhouse`: Installs exact ClickHouse Server packages, manages native config fragments, and optionally manages local ClickHouse Keeper.
 - `dell_openmanage`: Configures Dell OpenManage iSM APT repository and installs Dell iSM packages.
 - `dnsdist`: Installs the dnsdist package, manages its systemd service, and optionally deploys validated Lua configuration.
@@ -65,13 +66,16 @@ Some roles may also include a role-local `DEVELOPMENT.md` with internal design n
 - `qdrant`: Installs a pinned Qdrant Debian package and manages a systemd service with optional distributed startup.
 - `redis`: Installs Redis Server and optional Sentinel without replacing package defaults.
 - `signoz`: Installs pinned SigNoz Community Core and Collector archives as ordered native systemd services.
+- `squid`: Installs Squid and optionally manages a validated native configuration drop-in.
 - `ssh_authorized_keys`: Manages SSH public keys through catalogs, groups and per-user contracts.
 - `systemd_logind`: Manages `systemd-logind` configuration and user lingering.
 - `systemd_unit`: Declarative lifecycle management for one system or user unit.
 - `systemd_units`: Iterates over declarative system and user unit lifecycles.
 - `sysctl`: Manages a dedicated persistent sysctl file and the matching live kernel values.
 - `timezone`: Declarative management of the system timezone.
+- `ubuntu_apt_sources`: Manage Ubuntu archive and security sources.
 - `users`: Declarative management of Linux users (UIDs, shells, groups).
+- `wireguard`: Manage WireGuard profiles through the packaged wg-quick systemd units.
 
 ## Usage Example
 

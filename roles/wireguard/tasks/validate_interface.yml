@@ -1,0 +1,40 @@
+---
+- name: Validate WireGuard interface inputs
+  ansible.builtin.assert:
+    that:
+      - wireguard_interface.private_key is string and wireguard_interface.private_key is match(_wireguard_field)
+      - wireguard_interface.listen_port is not defined or wireguard_interface.listen_port is integer
+      - wireguard_interface.mtu is not defined or wireguard_interface.mtu is integer
+      - wireguard_interface.table | default('auto') in ['auto', 'off']
+      - _wireguard_addresses is sequence and _wireguard_addresses is not string and _wireguard_addresses is not mapping
+      - _wireguard_addresses | select('string') | list | length == _wireguard_addresses | length
+      - _wireguard_addresses | reject('match', _wireguard_field) | list | length == 0
+      - _wireguard_peers is sequence and _wireguard_peers is not string and _wireguard_peers is not mapping
+    quiet: true
+  vars:
+    _wireguard_addresses: "{{ wireguard_interface.addresses | default([]) }}"
+    _wireguard_peers: "{{ wireguard_interface.peers | default([]) }}"
+    _wireguard_field: '^\S+\Z'
+
+- name: Validate WireGuard peer inputs
+  ansible.builtin.assert:
+    that:
+      - wireguard_peer is mapping
+      - wireguard_peer.name is not defined or (wireguard_peer.name is string and wireguard_peer.name is match(_wireguard_comment))
+      - wireguard_peer.public_key is string and wireguard_peer.public_key is match(_wireguard_field)
+      - wireguard_peer.preshared_key is not defined or
+        (wireguard_peer.preshared_key is string and wireguard_peer.preshared_key is match(_wireguard_field))
+      - wireguard_peer.endpoint is not defined or
+        (wireguard_peer.endpoint is string and wireguard_peer.endpoint is match(_wireguard_field))
+      - wireguard_peer.persistent_keepalive is not defined or wireguard_peer.persistent_keepalive is integer
+      - _wireguard_allowed_ips is sequence and _wireguard_allowed_ips is not string and _wireguard_allowed_ips is not mapping
+      - _wireguard_allowed_ips | select('string') | list | length == _wireguard_allowed_ips | length
+      - _wireguard_allowed_ips | reject('match', _wireguard_field) | list | length == 0
+    quiet: true
+  loop: "{{ wireguard_interface.peers | default([]) }}"
+  loop_control:
+    loop_var: wireguard_peer
+  vars:
+    _wireguard_allowed_ips: "{{ wireguard_peer.allowed_ips | default([]) }}"
+    _wireguard_field: '^\S+\Z'
+    _wireguard_comment: '^[^\r\n]*\Z'

@@ -1,0 +1,4 @@
+---
+_squid_config_token: '^[-A-Za-z0-9.:\[\]]+\Z'
+_squid_path_pattern: '^/[-A-Za-z0-9_./+]+\Z'
+_squid_cidr_pattern: '^[0-9A-Fa-f.]*[.:][0-9A-Fa-f.:]*/[0-9]+\Z'

@@ -1,0 +1,79 @@
+---
+- name: Read the APT architecture
+  ansible.builtin.command: dpkg --print-architecture
+  register: _bird_apt_architecture
+  check_mode: false
+  changed_when: false
+
+- name: Install the HTTPS Deb822 repository prerequisites
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - python3-debian
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  become: true
+  when: not ansible_check_mode
+
+- name: Check whether Deb822 support is installed
+  ansible.builtin.stat:
+    path: /usr/lib/python3/dist-packages/debian
+  register: _bird_deb822
+  when: ansible_check_mode
+
+- name: Configure the CZ.NIC BIRD APT repository
+  ansible.builtin.include_role:
+    name: habr.linuxhost.apt_repo
+    apply:
+      become: true
+  vars:
+    apt_repo_config:
+      name: bird3-cznic
+      url: https://pkg.labs.nic.cz/bird3
+      arch: "{{ _bird_apt_architecture.stdout }}"
+      key_url: https://pkg.labs.nic.cz/gpg
+  when: not ansible_check_mode or _bird_deb822.stat.exists
+
+- name: Refresh the APT index before installing BIRD
+  ansible.builtin.meta: flush_handlers
+  when: not ansible_check_mode
+
+- name: Install BIRD
+  ansible.builtin.apt:
+    name: bird3
+    state: present
+    install_recommends: false
+    policy_rc_d: 101
+  become: true
+  when: not ansible_check_mode
+
+- name: Check whether the BIRD binary exists
+  ansible.builtin.stat:
+    path: /usr/sbin/bird
+  register: _bird_binary
+  when: ansible_check_mode
+
+- name: Deploy validated BIRD configuration
+  ansible.builtin.template:
+    src: bird.conf.j2
+    dest: /etc/bird/bird.conf
+    owner: bird
+    group: bird
+    mode: '0640'
+    validate: /usr/sbin/bird -p -c %s
+  become: true
+  notify: Reload BIRD
+  when:
+    - bird_config | length > 0
+    - not ansible_check_mode or _bird_binary.stat.exists
+
+- name: Enable and start BIRD
+  ansible.builtin.systemd_service:
+    name: bird.service
+    enabled: true
+    state: started
+  become: true
+  when:
+    - bird_service_manage
+    - not ansible_check_mode or _bird_binary.stat.exists

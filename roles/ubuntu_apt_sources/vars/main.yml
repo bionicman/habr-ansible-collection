@@ -1,0 +1,56 @@
+---
+_ubuntu_apt_sources_uris:
+  archive: http://archive.ubuntu.com/ubuntu/
+  security: http://security.ubuntu.com/ubuntu/
+  ports: http://ports.ubuntu.com/ubuntu-ports/
+
+_ubuntu_apt_sources_profiles:
+  noble:
+    x86_64:
+      - types: [deb]
+        uris: ["{{ ubuntu_apt_sources_mirror | default(_ubuntu_apt_sources_uris.archive) }}"]
+        suites: [noble, noble-updates, noble-backports]
+        components: "{{ ubuntu_apt_sources_components }}"
+        signed_by: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+      - types: [deb]
+        uris: ["{{ ubuntu_apt_sources_security_mirror | default(_ubuntu_apt_sources_uris.security) }}"]
+        suites: [noble-security]
+        components: "{{ ubuntu_apt_sources_components }}"
+        signed_by: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+    aarch64:
+      - types: [deb]
+        uris: ["{{ ubuntu_apt_sources_ports_mirror | default(_ubuntu_apt_sources_uris.ports) }}"]
+        suites: [noble, noble-updates, noble-backports]
+        components: "{{ ubuntu_apt_sources_components }}"
+        signed_by: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+      - types: [deb]
+        uris: ["{{ ubuntu_apt_sources_security_mirror | default(_ubuntu_apt_sources_uris.ports) }}"]
+        suites: [noble-security]
+        components: "{{ ubuntu_apt_sources_components }}"
+        signed_by: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+  resolute:
+    x86_64:
+      - types: [deb]
+        uris: ["{{ ubuntu_apt_sources_mirror | default(_ubuntu_apt_sources_uris.archive) }}"]
+        suites: [resolute, resolute-updates, resolute-backports]
+        components: "{{ ubuntu_apt_sources_components }}"
+        signed_by: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+      - types: [deb]
+        uris: ["{{ ubuntu_apt_sources_security_mirror | default(_ubuntu_apt_sources_uris.security) }}"]
+        suites: [resolute-security]
+        components: "{{ ubuntu_apt_sources_components }}"
+        signed_by: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+    aarch64:
+      - types: [deb]
+        uris: ["{{ ubuntu_apt_sources_mirror | default(_ubuntu_apt_sources_uris.archive) }}"]
+        suites: [resolute, resolute-updates, resolute-backports]
+        components: "{{ ubuntu_apt_sources_components }}"
+        signed_by: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+      - types: [deb]
+        uris: ["{{ ubuntu_apt_sources_security_mirror | default(_ubuntu_apt_sources_uris.security) }}"]
+        suites: [resolute-security]
+        components: "{{ ubuntu_apt_sources_components }}"
+        signed_by: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+
+_ubuntu_apt_sources_profile: >-
+  {{ _ubuntu_apt_sources_profiles.get(ansible_facts['distribution_release'], {}).get(ansible_facts['architecture']) }}

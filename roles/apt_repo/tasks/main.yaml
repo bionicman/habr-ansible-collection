@@ -4,14 +4,19 @@
     that:
       - apt_repo_config is defined
       - apt_repo_config.name is defined
-      - apt_repo_config.url is defined
-    msg: "Keys 'name' and 'url' must be defined in 'apt_repo_config' dictionary."
+      - (apt_repo_config.url is defined) != (apt_repo_config.stanzas is defined)
+    msg: "Set name and either url or stanzas in apt_repo_config."
+
+- name: "Configure a Deb822 source file | {{ apt_repo_config.name }}"
+  ansible.builtin.include_tasks: stanzas.yml
+  when: apt_repo_config.stanzas is defined
 
 - name: "Ensure keyrings directory exists | {{ apt_repo_config.name }}"
   ansible.builtin.file:
     path: /etc/apt/keyrings
     state: directory
     mode: '0755'
+  when: apt_repo_config.stanzas is not defined
 
 - name: "Validate signing key source for deb822 | {{ apt_repo_config.name }}"
   ansible.builtin.assert:
@@ -20,11 +25,15 @@
     msg: >-
       Deb822 repositories require a direct key_url. key_ids/keyserver imports
       are supported only by the legacy .list path on Ubuntu older than 22.04.
-  when: ansible_facts['distribution_version'] is version('22.04', '>=')
+  when:
+    - apt_repo_config.stanzas is not defined
+    - ansible_facts['distribution_version'] is version('22.04', '>=')
 
 - name: "Configure legacy APT repository | {{ apt_repo_config.name }}"
   ansible.builtin.include_tasks: legacy.yml
-  when: ansible_facts['distribution_version'] is version('22.04', '<')
+  when:
+    - apt_repo_config.stanzas is not defined
+    - ansible_facts['distribution_version'] is version('22.04', '<')
 
 - name: "Configure repository (Modern deb822 format) | {{ apt_repo_config.name }}"
   ansible.builtin.deb822_repository:
@@ -44,7 +53,9 @@
         else omit
       }}
     state: "{{ apt_repo_config.state | default(apt_repo_state) }}"
-  when: ansible_facts['distribution_version'] is version('22.04', '>=')
+  when:
+    - apt_repo_config.stanzas is not defined
+    - ansible_facts['distribution_version'] is version('22.04', '>=')
   notify: Update apt cache
   tags:
     - skip_ansible_lint
@@ -57,5 +68,7 @@
     - ".sources"
   loop_control:
     loop_var: apt_repo_file_suffix
-  when: (apt_repo_config.state | default(apt_repo_state)) == 'absent'
+  when:
+    - apt_repo_config.stanzas is not defined
+    - (apt_repo_config.state | default(apt_repo_state)) == 'absent'
   notify: Update apt cache
