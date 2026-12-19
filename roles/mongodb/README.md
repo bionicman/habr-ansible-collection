@@ -13,9 +13,8 @@ only combinations in the upstream support matrix. `repository` additionally
 accepts suites for which MongoDB publishes signed packages but has not yet
 listed the OS in its platform matrix.
 
-MongoDB 8.2 and 8.3 repositories continue to use the MongoDB 8.0 release
-signing key; the role maps repository versions to signing-key versions rather
-than deriving a nonexistent key URL.
+MongoDB 8.2 and 8.3 repositories use the MongoDB 8.0 signing key. MongoDB 9.0
+uses `server-9.asc`.
 
 | MongoDB | Focal | Jammy | Noble | Resolute |
 |---------|-------|-------|-------|----------|
@@ -23,16 +22,17 @@ than deriving a nonexistent key URL.
 | 8.0 | upstream | upstream | upstream | - |
 | 8.2 | upstream | upstream | upstream | - |
 | 8.3 | upstream | upstream | upstream | explicit Noble fallback |
+| 9.0 | - | upstream | upstream | upstream |
 
-MongoDB 6.0 and older are excluded because they are end-of-life. MongoDB's
-Resolute APT indexes currently contain database tools but no server packages.
-The tested Resolute path therefore uses signed Noble 8.3 packages and requires
-explicit repository and kernel-compatibility choices described below.
+MongoDB 6.0 and older are excluded because they are end-of-life. MongoDB 9.0
+has a native Resolute repository. The 8.3 Resolute repository publishes tools
+but no server packages. The documented 8.3 fallback uses Noble packages.
 
 MongoDB 8.x must not use TCMalloc per-CPU caches on Linux kernels from 6.19
 through 7.0.13 due to an upstream RSEQ incompatibility. The role fails before
 repository or package changes unless the explicit lower-performance fallback
-is enabled for MongoDB 8.2 or newer.
+is enabled for MongoDB 8.2 or newer. For MongoDB 9.0 the server handles kernel
+compatibility at startup.
 
 Upstream references:
 
@@ -78,9 +78,11 @@ mongodb_config_overrides:
 
 ## Resolute
 
-MongoDB does not currently publish `mongodb-org-server` in its Resolute APT
-indexes. MongoDB 8.3.8 Noble packages have been exercised on Resolute amd64,
-but this remains outside MongoDB's platform matrix. The affected Resolute
+Set `mongodb_version: "9.0"` for a native Resolute installation. MongoDB
+supports Resolute starting with 9.0.4.
+
+MongoDB 8.3.8 Noble packages have been exercised on Resolute amd64 outside
+MongoDB's platform matrix. The affected Resolute
 kernel also requires keeping glibc's RSEQ registration enabled, which makes
 TCMalloc fall back from per-CPU to per-thread caches and can reduce performance.
 

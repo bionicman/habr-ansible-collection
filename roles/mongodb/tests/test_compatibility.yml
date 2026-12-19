@@ -28,6 +28,9 @@
         - {version: "8.3", suite: focal}
         - {version: "8.3", suite: jammy}
         - {version: "8.3", suite: noble}
+        - {version: "9.0", suite: jammy}
+        - {version: "9.0", suite: noble}
+        - {version: "9.0", suite: resolute}
       loop_control:
         label: "MongoDB {{ item.version }} on {{ item.suite }}"
 
@@ -70,6 +73,9 @@
         - {version: "8.3", suite: focal}
         - {version: "8.3", suite: jammy}
         - {version: "8.3", suite: noble}
+        - {version: "9.0", suite: jammy}
+        - {version: "9.0", suite: noble}
+        - {version: "9.0", suite: resolute}
       loop_control:
         label: "MongoDB {{ item.version }} on {{ item.suite }}"
 
@@ -129,6 +135,19 @@
       ansible.builtin.assert:
         that:
           - "'explicit ownership' in mongodb_unmanaged_topology_failure"
+
+    - name: Leave kernel compatibility to MongoDB 9.0 on Resolute
+      ansible.builtin.include_role:
+        name: mongodb
+        tasks_from: validate
+      vars:
+        ansible_facts:
+          distribution: Ubuntu
+          distribution_release: resolute
+          architecture: x86_64
+          kernel: 7.0.0-48-generic
+        mongodb_version: "9.0"
+        mongodb_tcmalloc_rseq_workaround: false
 
     - name: Reset unsafe kernel rejection result
       ansible.builtin.set_fact:
