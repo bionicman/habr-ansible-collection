@@ -7,6 +7,8 @@ unversioned exporter download.
 ## Invariants
 
 - Validate distro/version/architecture/kernel before repository changes.
+- On Ubuntu 7.0 kernels, fall back to the reported kernel version when the
+  upstream version signature is unavailable or unrecognized.
 - Keep upstream certification separate from signed repository availability.
 - Do not infer server availability from an APT Release file; inspect package
   indexes for mongodb-org-server on every added suite and architecture.
