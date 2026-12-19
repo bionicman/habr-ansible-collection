@@ -1,5 +1,5 @@
 ---
-mongodb_repository_matrix:
+_mongodb_repository_matrix:
   "7.0":
     - focal
     - jammy
@@ -20,7 +20,7 @@ mongodb_repository_matrix:
     - noble
     - resolute
 
-mongodb_upstream_platform_matrix:
+_mongodb_upstream_platform_matrix:
   "7.0":
     - focal
     - jammy
@@ -41,18 +41,18 @@ mongodb_upstream_platform_matrix:
     - noble
     - resolute
 
-mongodb_repository_key_version_map:
+_mongodb_repository_key_version_map:
   "7.0": "7.0"
   "8.0": "8.0"
   "8.2": "8.0"
   "8.3": "8.0"
   "9.0": "9"
 
-mongodb_architecture_map:
+_mongodb_architecture_map:
   x86_64: amd64
   aarch64: arm64
 
-mongodb_config_base:
+_mongodb_config_base:
   storage:
     dbPath: "{{ mongodb_storage_db_path }}"
   systemLog:
@@ -65,4 +65,4 @@ mongodb_config_base:
   processManagement:
     timeZoneInfo: "{{ mongodb_process_management_time_zone_info }}"
 
-mongodb_bootstrap_scripts_dir: /usr/local/libexec/habr-mongodb
+_mongodb_bootstrap_scripts_dir: /usr/local/libexec/habr-mongodb

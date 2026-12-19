@@ -19,5 +19,5 @@
           - not mongodb_config_manage
           - mongodb_security_keyfile_state == 'unmanaged'
           - mongodb_tcmalloc_rseq_workaround is none
-          - mongodb_config_effective is not defined
+          - _mongodb_config_effective is not defined
         quiet: true
